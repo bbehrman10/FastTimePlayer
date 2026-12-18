@@ -95,6 +95,10 @@ final class RecordingSession: NSObject, SCStreamOutput, SCStreamDelegate,
         media.async { [self] in if running { writer.setMuted(value, for: lane) } }
     }
 
+    func setVolume(_ percent: Int, for lane: Lane) {
+        media.async { [self] in if running { writer.setVolume(percent, for: lane) } }
+    }
+
     func click(_ point: CGPoint) {
         let now = hostTime()
         media.async { [self] in if running { writer.click(point, host: now) } }

@@ -167,10 +167,20 @@ final class TakeWriter {
         self.options = options
         self.inputs = inputs
         self.offline = offline
-        if inputs.camera || inputs.clickZoom { try files.prepareExtras() }
-        mixer = inputs.hasAudio ? try AudioMixer() : nil
-        screen = try MovieSink(
-            url: files.movie, size: size, options: options, withAudio: inputs.hasAudio, offline: offline)
+        let separate = options.keepSeparateAudio && inputs.mic && inputs.system
+        if inputs.camera || inputs.clickZoom || separate { try files.prepareExtras() }
+        mixer =
+            inputs.hasAudio
+            ? try AudioMixer(
+                systemVolume: options.systemVolume, micVolume: options.micVolume,
+                separateFiles: separate ? files : nil) : nil
+        do {
+            screen = try MovieSink(
+                url: files.movie, size: size, options: options, withAudio: inputs.hasAudio, offline: offline)
+        } catch {
+            mixer?.separate?.cancel()
+            throw error
+        }
     }
 
     func image(_ frame: CVPixelBuffer, host: Double) throws {
@@ -205,6 +215,10 @@ final class TakeWriter {
         if value { muted.insert(lane) } else { muted.remove(lane) }
     }
 
+    func setVolume(_ percent: Int, for lane: Lane) {
+        mixer?.setVolume(percent, for: lane)
+    }
+
     func click(_ position: CGPoint, host: Double) {
         guard inputs.clickZoom, let time = clock.stamp(host) else { return }
         let point = ZoomPoint(time: time, x: position.x, y: position.y)
@@ -235,6 +249,10 @@ final class TakeWriter {
             cancel()
             throw error
         }
+        let separate = mixer?.separate
+        separate?.finish()
+        if let error = separate?.error { warnings.append(error) }
+        let canRemix = separate != nil && separate?.error == nil
         if let webcam {
             do {
                 try webcam.end(duration: duration, mixer: nil)
@@ -257,8 +275,9 @@ final class TakeWriter {
             warnings.append(
                 "The encoder dropped \(screen.droppedFrames) frames. Try a lower resolution or frame rate.")
         }
-        if inputs.camera || inputs.clickZoom {
+        if inputs.camera || inputs.clickZoom || canRemix {
             var edits = EditRecipe()
+            if canRemix { edits.audio = RecordedLevels() }
             edits.points = clicks
             edits.fps = options.fps
             edits.cameraEnabled = webcam != nil && cameraError == nil
@@ -273,5 +292,6 @@ final class TakeWriter {
     func cancel() {
         screen.cancel()
         webcam?.cancel()
+        mixer?.separate?.cancel()
     }
 }

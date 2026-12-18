@@ -15,7 +15,7 @@ import ScreenCaptureKit
     private(set) var phase: Phase = .idle
     private(set) var skin = "rewind"
     private var options = CaptureOptions()
-    private var source = CaptureTarget.display()
+    private(set) var source = CaptureTarget.display()
     private var targets: [UInt32: CaptureTarget] = [:]
     private var inputs = Inputs()
     private var armed = Inputs()
@@ -24,7 +24,7 @@ import ScreenCaptureKit
     private var prepareTask: Task<Void, Never>?
     private var session: RecordingSession?
     private var updateTimer: Timer?
-    private var eventMonitor: Any?
+    private var clickMonitors: [Any] = []
     private var lastDiskCheck = 0.0
     private var activity: NSObjectProtocol?
     private var status: NSStatusItem?
@@ -32,7 +32,21 @@ import ScreenCaptureKit
     private var endReason: String?
     var changed: (() -> Void)?
     var quitWhenFinished = false
-    var allowCapture = true
+    enum Access { case normal, disabled, recorderOnly }
+    var access: Access = .normal
+    private var allowCapture: Bool { access == .normal }
+
+    private var canStart: Bool {
+        switch access {
+        case .normal: return true
+        case .disabled: return false
+        case .recorderOnly:
+            // The end-to-end test can only request our own silent, cursor-free
+            // recorder window. It cannot fall back to a desktop or a device.
+            return source.isFastTimeWindow && Int(source.id) == deck.window.windowNumber
+                && !inputs.hasAudio && !inputs.camera && !options.showsCursor
+        }
+    }
 
     init(defaults: UserDefaults = .standard) {
         preferences = defaults
@@ -72,17 +86,28 @@ import ScreenCaptureKit
     }
 
     private func sync(_ extra: [String: Any] = [:]) {
-        deck.showWebcam(inputs.camera && phase == .recording)
+        deck.showWebcam(showsWebcamPreview && phase == .recording)
         let config = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(options))) ?? [:]
         var state: [String: Any] = [
             "skin": skin, "phase": phase.rawValue, "source": source.dictionary,
             "system": inputs.system, "mic": inputs.mic, "camera": inputs.camera, "clickZoom": inputs.clickZoom,
             "armed": ["mic": armed.mic, "system": armed.system], "remaining": remaining,
             "compact": deck.compact, "elapsed": elapsed, "config": config, "folder": library.folder.path,
+            "webcamPreview": showsWebcamPreview,
         ]
         state.merge(extra) { _, new in new }
         deck.send(state)
         changed?()
+    }
+
+    // The live camera monitor is part of the recorder window. Don't bake it
+    // into the screen movie when it could be seen, even if the deck moves.
+    private var showsWebcamPreview: Bool {
+        let capturesDeck =
+            source.mode == .window
+            ? source.isFastTimeWindow && Int(source.id) == deck.window.windowNumber
+            : options.includeFastTime
+        return inputs.camera && !capturesDeck
     }
 
     func settings() {
@@ -136,6 +161,19 @@ import ScreenCaptureKit
         case "permission": DeviceAccess.settings(data["value"] as? String ?? "")
         case "skin": setSkin(data["value"] as? String ?? "")
         case "input": changeInput(data["key"] as? String ?? "", value)
+        case "volume":
+            guard let lane = Lane(rawValue: data["key"] as? String ?? ""),
+                let percent = data["percent"] as? Int, (0...100).contains(percent),
+                phase == .idle || (phase.active && (lane == .system ? armed.system : armed.mic))
+            else {
+                sync()
+                return
+            }
+            if lane == .system { options.systemVolume = percent } else { options.micVolume = percent }
+            session?.setVolume(percent, for: lane)
+            if let bytes = try? JSONEncoder().encode(options) { preferences.set(bytes, forKey: "options") }
+        // The range control already displays this value. Avoid a round trip
+        // that would move a slider backwards during a continuous drag.
         case "record": toggle()
         case "pause": pause()
         default:
@@ -162,10 +200,10 @@ import ScreenCaptureKit
                     ]
                 }
                 sync(["displays": displays, "show": "display"])
-            case "windows": if allowCapture { Task { await windowList() } }
+            case "windows", "otherWindows": Task { await windowList(requestAccess: action == "otherWindows") }
             case "area":
                 guard allowCapture else { return }
-                deck.window.orderOut(nil)
+                if !options.includeFastTime { deck.window.orderOut(nil) }
                 areaPicker.choose { [weak self] newSource in
                     guard let self else { return }
                     if let newSource { source = newSource }
@@ -217,24 +255,38 @@ import ScreenCaptureKit
         }
     }
 
-    private func windowList() async {
+    private func windowList(requestAccess: Bool) async {
         do {
-            let available = try await content()
+            let loadOthers = allowCapture && (requestAccess || CGPreflightScreenCaptureAccess())
+            let others = loadOthers ? CaptureTarget.otherWindows(try await content()) : []
             guard phase == .idle else { return }
             targets = [:]
-            let list = CaptureTarget.eligible(available).map { item in
+            var list: [[String: String]] = []
+            // Use AppKit for our own names and IDs. This includes the borderless
+            // deck, and avoids requesting desktop access for a FastTime demo.
+            let players = NSApp.orderedWindows.filter { $0.delegate is PlayerWindowController }
+            for window in [deck.window] + players where window.isVisible && !window.isMiniaturized {
+                guard let id = CGWindowID(exactly: window.windowNumber), id > 0 else { continue }
+                let movie = window === deck.window ? nil : window.title
+                let target = CaptureTarget.fastTimeWindow(id: id, movie: movie)
+                targets[id] = target
+                list.append([
+                    "id": String(id), "name": "FastTime " + target.label, "detail": movie ?? "This window",
+                ])
+            }
+            for item in others {
                 let target = CaptureTarget.window(item)
                 targets[target.id] = target
-                return ["id": String(target.id), "name": target.label, "detail": item.title ?? target.name]
+                list.append(["id": String(target.id), "name": target.label, "detail": item.title ?? target.name])
             }
-            sync(["windows": list])
+            sync(["windows": list, "offerOtherWindows": !loadOthers && allowCapture])
         } catch { report(error) }
     }
 
     @objc func toggle() {
         switch phase {
         case .idle:
-            guard allowCapture else { return }
+            guard canStart else { return }
             phase = .preparing
             armed = inputs
             sync()
@@ -264,7 +316,12 @@ import ScreenCaptureKit
         do {
             let files = try TakeFiles.next(in: library.folder)
             try checkSpace(minimum: 256 * 1024 * 1024)
-            let shared = try await content()
+            let shared: SCShareableContent
+            if source.isFastTimeWindow {
+                shared = try await SCShareableContent.currentProcess
+            } else {
+                shared = try await content()
+            }
             try Task.checkCancellation()
             if inputs.mic { try await DeviceAccess.check(.audio) }
             if inputs.camera { try await DeviceAccess.check(.video) }
@@ -282,7 +339,7 @@ import ScreenCaptureKit
                 sync()
             }
             try Task.checkCancellation()
-            let preview = inputs.camera ? deck.preview.sampleBufferRenderer : nil
+            let preview = showsWebcamPreview ? deck.preview.sampleBufferRenderer : nil
             let capture = try RecordingSession(
                 plan: plan, inputs: inputs, options: options, files: files, preview: preview
             ) { [weak self] error in
@@ -295,13 +352,7 @@ import ScreenCaptureKit
                 stop()
                 return
             }
-            if inputs.clickZoom {
-                eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) {
-                    [weak self] event in
-                    guard let self, phase == .recording, let point = plan.position(of: event) else { return }
-                    session?.click(point)
-                }
-            }
+            if inputs.clickZoom { monitorClicks(for: plan) }
             activity = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleSystemSleepDisabled],
                 reason: "Recording screen and audio")
@@ -316,6 +367,34 @@ import ScreenCaptureKit
         } catch {
             reset()
             if !quitWhenFinished && !(error is CancellationError) { report(error) }
+        }
+    }
+
+    private func monitorClicks(for plan: CapturePlan) {
+        let buttons: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
+        if !plan.target.isFastTimeWindow,
+            let monitor = NSEvent.addGlobalMonitorForEvents(
+                matching: buttons,
+                handler: { [weak self] event in
+                    guard let self, phase == .recording, let point = plan.externalPosition(of: event) else {
+                        return
+                    }
+                    session?.click(point)
+                })
+        {
+            clickMonitors.append(monitor)
+        }
+        if plan.target.includesFastTime(options),
+            let monitor = NSEvent.addLocalMonitorForEvents(
+                matching: buttons,
+                handler: { [weak self] event in
+                    if let self, phase == .recording, let point = plan.localPosition(of: event) {
+                        session?.click(point)
+                    }
+                    return event
+                })
+        {
+            clickMonitors.append(monitor)
         }
     }
 
@@ -362,10 +441,8 @@ import ScreenCaptureKit
         keys.uninstall()
         updateTimer?.invalidate()
         updateTimer = nil
-        if let eventMonitor {
-            NSEvent.removeMonitor(eventMonitor)
-            self.eventMonitor = nil
-        }
+        for monitor in clickMonitors { NSEvent.removeMonitor(monitor) }
+        clickMonitors.removeAll()
         refreshStatus()
         sync()
         Task {

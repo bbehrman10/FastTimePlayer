@@ -63,7 +63,7 @@ func pattern(_ size: CGSize, time: Double, camera: Bool) throws -> CVPixelBuffer
 
 // Construct ScreenCaptureKit-like packets with independent formats and rates.
 func tone(_ lane: Lane, packet: Int, demo: Bool = false) throws -> CMSampleBuffer {
-    let mono = lane == .mic
+    let mono = lane == .mic && !demo
     let rate = mono ? 44_100 : 48_000
     let channels = mono ? 1 : 2
     let count = rate / 100
@@ -75,7 +75,7 @@ func tone(_ lane: Lane, packet: Int, demo: Bool = false) throws -> CMSampleBuffe
     for i in 0..<count {
         let t = 2 * Double.pi * Double(packet * count + i) / Double(rate)
         if let floats = pcm.floatChannelData {
-            floats[0][i] = demo ? Example.sound(t / (2 * .pi)) : Float(sin(440 * t) * 0.22)
+            floats[0][i] = demo ? Example.sound(t / (2 * .pi), lane: lane) : Float(sin(440 * t) * 0.22)
             floats[1][i] = demo ? floats[0][i] : Float(sin(660 * t) * 0.19)
         } else {
             pcm.int16ChannelData![0][i] = Int16(sin(880 * t) * 8600)
@@ -103,16 +103,26 @@ func exerciseRecording(at directory: URL) async throws -> TakeFiles {
     let files = try TakeFiles.next(in: directory)
     var options = CaptureOptions()
     options.fps = 30
+    options.systemVolume = 30
+    options.keepSeparateAudio = true
     let inputs = Inputs(system: true, mic: true, camera: true, clickZoom: true)
     let size = CGSize(width: 1280, height: 720)
     let writer = try TakeWriter(files: files, size: size, options: options, inputs: inputs, offline: true)
     for i in 0..<500 {
         try autoreleasepool {
             let now = 1000 + Double(i) / 100
+            if i == 70 { writer.setVolume(100, for: .system) }
+            if i == 95 { writer.setVolume(50, for: .mic) }
             if i == 110 { writer.pause(host: now) }
+            if i == 155 { writer.setVolume(80, for: .system) }
             if i == 210 { writer.resume(host: now) }
             if i == 270 { writer.setMuted(true, for: .mic) }
             if i == 330 { writer.setMuted(false, for: .mic) }
+            if i == 398 { writer.setVolume(0, for: .system) }
+            if i == 430 {
+                writer.setVolume(100, for: .system)
+                writer.setVolume(0, for: .mic)
+            }
             if i == 80 || i == 150 || i == 350 {
                 writer.click(CGPoint(x: i < 100 ? 0.25 : 0.93, y: 0.3), host: now)
             }
@@ -131,12 +141,13 @@ func exerciseRecording(at directory: URL) async throws -> TakeFiles {
     try expect(near(result.duration, 4), "Pause removed from duration")
     try expect(result.warnings.isEmpty, "Unexpected recording warning: \(result.warnings)")
     let edits = try EditRecipe.load(from: files)
+    try expect(edits?.audio == RecordedLevels(), "Offer audio editing only when both tracks were saved")
     try expect(edits?.points.count == 2, "Excluded paused click")
     try expect(near(edits?.points.last?.time ?? -1, 2.5), "Mapped click timestamps")
     return files
 }
 
-func verifyTones(_ file: URL, offset: Double = 0) async throws {
+func verifyTones(_ file: URL, offset: Double = 0, systemScale: Double = 1, micScale: Double = 1) async throws {
     let asset = AVURLAsset(url: file)
     guard let track = try await asset.loadTracks(withMediaType: .audio).first else {
         throw FastTimeError("Missing audio")
@@ -176,23 +187,58 @@ func verifyTones(_ file: URL, offset: Double = 0) async throws {
         }
         return hypot(re, im) / 2400
     }
-    for time in [0.45, 1.35, 1.88, 2.65, 3.25] {
+    // Measure each frequency independently after AAC decoding, including
+    // changes made while paused, unmuting at 50%, and both zero endpoints.
+    let levels = [
+        (0.45, 0.3, 1.0), (0.76, 1, 1), (1.35, 0.8, 0.5), (1.88, 0.8, 0), (2.65, 0.8, 0.5),
+        (3.12, 0, 0.5), (3.45, 1, 0),
+    ]
+    for (time, recordedSystem, recordedMic) in levels {
+        let system = recordedSystem * systemScale
+        let mic = recordedMic * micScale
         let l = amplitude(440, channel: 0, time: time)
         let r = amplitude(660, channel: 1, time: time)
         let m1 = amplitude(880, channel: 0, time: time)
         let m2 = amplitude(880, channel: 1, time: time)
         print(String(format: "%.2fs L %.3f R %.3f mic %.3f/%.3f", time, l, r, m1, m2))
-        try expect(l > 0.13 && r > 0.12, "System tone \(time)")
+        try expect(
+            near(l, 0.22 * system, tolerance: 0.012) && near(r, 0.19 * system, tolerance: 0.012),
+            "System volume at \(time)")
         try expect(amplitude(440, channel: 1, time: time) < 0.04, "Stereo separation")
-        if time == 1.88 {
-            try expect(m1 < 0.01 && m2 < 0.01, "Mic mute")
-        } else {
-            try expect(m1 > 0.16 && m2 > 0.16, "Mic present on both channels")
-        }
+        try expect(
+            near(m1, 0.263 * mic, tolerance: 0.012) && near(m2, 0.263 * mic, tolerance: 0.012),
+            "Microphone volume at \(time)")
     }
 }
 
 func verifyMath() throws {
+    let legacy = Data(
+        #"""
+        {"resolution":"1440p","fps":24,"codec":"HEVC","countdown":5,"showsCursor":false,"clicks":false,
+        "micDevice":"mic-A","cameraDevice":"cam-A","openAfter":false}
+        """#.utf8)
+    var saved = try JSONDecoder().decode(CaptureOptions.self, from: legacy)
+    try expect(
+        saved.micVolume == 100 && saved.systemVolume == 100 && !saved.keepSeparateAudio,
+        "Legacy mix stays at unity without extra audio files")
+    try expect(
+        !saved.includeFastTime && saved.fps == 24 && saved.resolution == "1440p" && saved.micDevice == "mic-A"
+            && saved.cameraDevice == "cam-A" && !saved.openAfter, "Existing settings survive the upgrade")
+    let display = CaptureTarget(mode: .display, id: 1, name: "Display", label: "Display")
+    let area = CaptureTarget(mode: .area, id: 1, name: "Area", label: "Area")
+    let own = CaptureTarget.fastTimeWindow(id: 2)
+    let other = CaptureTarget(mode: .window, id: 3, appPID: 0, name: "Other", label: "Other")
+    try expect(!display.includesFastTime(saved) && !area.includesFastTime(saved), "FastTime hidden by default")
+    try expect(own.includesFastTime(saved) && !other.includesFastTime(saved), "Only explicit window is included")
+    saved.includeFastTime = true
+    saved.systemVolume = 30
+    saved.micVolume = 85
+    let restored = try JSONDecoder().decode(CaptureOptions.self, from: JSONEncoder().encode(saved))
+    try expect(restored.systemVolume == 30 && restored.micVolume == 85, "Remember both volume controls")
+    try expect(
+        display.includesFastTime(restored) && area.includesFastTime(restored), "Remember opt-in on both modes")
+    try expect(
+        own.includesFastTime(restored) && !other.includesFastTime(restored), "Keep window selection isolated")
     var clock = Timeline()
     clock.begin(at: 12)
     clock.pause(at: 14)
@@ -287,6 +333,7 @@ func exerciseVariants(in folder: URL) async throws {
     let second = try TakeFiles.next(in: folder, date: fixedDate)
     try expect(second.movie != file.movie, "Never reuse filenames")
     options.codec = "H.264"
+    options.keepSeparateAudio = true
     let micOnly = try TakeWriter(
         files: second, size: size, options: options, inputs: Inputs(system: false, mic: true), offline: true)
     try micOnly.image(image, host: 3)
@@ -296,6 +343,8 @@ func exerciseVariants(in folder: URL) async throws {
         if i % 5 == 0 { _ = try micOnly.tick(host: now) }
     }
     let micResult = try await micOnly.finish(host: 4.25)
+    try expect(
+        !FileManager.default.fileExists(atPath: second.assets.path), "One input never creates separate files")
     let micAsset = AVURLAsset(url: micResult.files.movie)
     let track = try await micAsset.loadTracks(withMediaType: .audio)
     try expect(track.count == 1 && micResult.warnings.isEmpty, "Mic only")
@@ -303,6 +352,22 @@ func exerciseVariants(in folder: URL) async throws {
     try expect(
         plain.composition(for: plain.initial) == nil && plain.webcamID == nil, "Bypass renderer for clean takes")
     try expect(plain.size == size, "Portrait frame orientation")
+    let standard = try TakeFiles.next(in: folder, date: fixedDate)
+    let regular = try TakeWriter(
+        files: standard, size: size, options: CaptureOptions(),
+        inputs: Inputs(system: true, mic: true), offline: true)
+    try regular.image(image, host: 0)
+    for i in 0..<60 {
+        for lane in Lane.allCases {
+            try regular.audio(tone(lane, packet: i), lane: lane, host: Double(i) / 100)
+        }
+    }
+    let ordinary = try await regular.finish(host: 0.6)
+    let standardTracks = try await AVURLAsset(url: standard.movie).loadTracks(withMediaType: .audio)
+    try expect(
+        ordinary.warnings.isEmpty && standardTracks.count == 1
+            && !FileManager.default.fileExists(atPath: standard.assets.path),
+        "Two inputs still save one stereo mix by default")
     let noFrame = try TakeWriter(
         files: try TakeFiles.next(in: folder), size: size, options: options, inputs: Inputs(system: false))
     do {
@@ -316,6 +381,8 @@ func exportExample(_ files: TakeFiles) async throws {
     let project = try await MovieProject.open(files.movie)
     try expect(project.videoID != nil && project.webcamID != nil, "Load both video tracks")
     var recipe = project.initial
+    try expect(project.audioTracks.count == 2 && project.warning == nil, "Load the separate stereo files")
+    recipe.audio = RecordedLevels(system: 0.4, mic: 0.75)
     recipe.trimStart = 0.2
     recipe.trimEnd = 3.8
     let url = files.movie.deletingLastPathComponent().appendingPathComponent("Export.mp4")
@@ -323,12 +390,13 @@ func exportExample(_ files: TakeFiles) async throws {
     let start = hostTime()
     try await session.export(to: url, as: .mp4)
     print(String(format: "Exported 3.6s at 720p30 in %.3fs", hostTime() - start))
-    try await verifyTones(url, offset: 0.2)
+    try await verifyTones(url, offset: 0.2, systemScale: 0.4, micScale: 0.75)
     let result = AVURLAsset(url: url)
     let duration = try await result.load(.duration)
     try expect(near(duration.seconds, 3.6, tolerance: 0.04), "Trimmed duration")
     let videos = try await result.loadTracks(withMediaType: .video)
-    try expect(videos.count == 1, "Flattened output")
+    let audio = try await result.loadTracks(withMediaType: .audio)
+    try expect(videos.count == 1 && audio.count == 1, "One video and one mixed track in the exported file")
     let frame = AVAssetImageGenerator(asset: result)
     frame.requestedTimeToleranceAfter = .zero
     frame.requestedTimeToleranceBefore = .zero
@@ -351,6 +419,34 @@ func exportExample(_ files: TakeFiles) async throws {
     try expect(bubble.red > 180 && bubble.blue < 90, "Camera overlay")
     try expect(corner.red < 100 && corner.blue > 45, "Circle mask")
     try expect(dot.green > 160 && dot.red < 130, "Zoom maps original target to expected screen point")
+}
+
+func verifyRemixOnly(_ files: TakeFiles) async throws {
+    let dir = files.movie.deletingLastPathComponent()
+    let copy = TakeFiles(movie: dir.appendingPathComponent("FastTime Sound.mp4"))
+    let fm = FileManager.default
+    try copy.prepareExtras()
+    try fm.copyItem(at: files.movie, to: copy.movie)
+    try fm.copyItem(at: files.audio(.system), to: copy.audio(.system))
+    var edits = EditRecipe()
+    edits.audio = RecordedLevels(system: 0, mic: 0.6)
+    try edits.save(to: copy)
+    let missing = try await MovieProject.open(copy.movie)
+    try expect(
+        missing.audioTracks.isEmpty && missing.warning != nil && !missing.allowsEditSaving,
+        "A missing mic file falls back to the original mix without rewriting the settings")
+    try fm.copyItem(at: files.audio(.mic), to: copy.audio(.mic))
+    let project = try await MovieProject.open(copy.movie)
+    try expect(
+        project.initial.audio == edits.audio && project.composition(for: edits) == nil,
+        "Reopen a saved remix without camera or zoom")
+    let out = dir.appendingPathComponent("Remix.mp4")
+    try await project.exporter(for: edits).export(to: out, as: .mp4)
+    try await verifyTones(out, systemScale: 0, micScale: 0.6)
+    let asset = AVURLAsset(url: out)
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    try expect(tracks.count == 1, "No alternate audio in a shared copy")
+    print("Audio-only changes to a video exported correctly.")
 }
 
 func verifyPlaybackFallbacks(_ files: TakeFiles) async throws {
@@ -399,11 +495,18 @@ struct MediaChecks {
                 try await Example.render()
                 return
             }
+            if CommandLine.arguments.contains("--walkthrough") {
+                try await Walkthrough.render()
+                return
+            }
             let dir = URL(fileURLWithPath: "Tests/output/\(UUID().uuidString)", isDirectory: true)
             let files = try await exerciseRecording(at: dir)
             print(files.movie.path)
             try await verifyTones(files.movie)
+            try await verifyTones(files.audio(.system), micScale: 0)
+            try await verifyTones(files.audio(.mic), systemScale: 0)
             try await exportExample(files)
+            try await verifyRemixOnly(files)
             try await verifyPlaybackFallbacks(files)
             try await exerciseVariants(in: dir)
             print("Media tests passed.")

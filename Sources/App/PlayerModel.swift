@@ -55,7 +55,7 @@ func stamp(_ seconds: Double, precise: Bool = false) -> String {
         self.skin = skin
         recipe = project.initial
         curve = ZoomCurve(project.initial)
-        inspector = project.webcamID != nil || !project.initial.points.isEmpty
+        inspector = project.webcamID != nil || !project.initial.points.isEmpty || !project.audioTracks.isEmpty
         errorText = project.warning
         canSave = project.allowsEditSaving
         player.actionAtItemEnd = .pause
@@ -179,8 +179,12 @@ func stamp(_ seconds: Double, precise: Bool = false) -> String {
     }
 
     private func apply(_ edits: EditRecipe, repaint: Bool) {
+        let oldAudio = recipe.audio
         recipe = edits
         recipe.validate(duration: duration)
+        if oldAudio != recipe.audio {
+            player.currentItem?.audioMix = project.audioMix(for: recipe)
+        }
         hasChanges = true
         exported = nil
         curve = ZoomCurve(recipe)
@@ -192,6 +196,16 @@ func stamp(_ seconds: Double, precise: Bool = false) -> String {
             if needsRefresh { refreshPlayer() }
             savePreferences()
         }
+    }
+
+    func recordedVolume(_ key: WritableKeyPath<RecordedLevels, Double>) -> Binding<Double> {
+        Binding(
+            get: { self.recipe.audio?[keyPath: key] ?? 1 },
+            set: { value in
+                var next = self.recipe
+                next.audio?[keyPath: key] = value
+                self.update(next, repaint: false, combine: true)
+            })
     }
 
     private func savePreferences() {
@@ -284,10 +298,11 @@ func stamp(_ seconds: Double, precise: Bool = false) -> String {
         guard canExport else { return }
         let canonical = target.resolvingSymlinksInPath().standardizedFileURL
         guard
-            ![project.files.movie, project.files.camera].contains(where: {
-                canonical.path.caseInsensitiveCompare($0.resolvingSymlinksInPath().standardizedFileURL.path)
-                    == .orderedSame
-            })
+            ![project.files.movie, project.files.camera, project.files.audio(.mic), project.files.audio(.system)]
+                .contains(where: {
+                    canonical.path.caseInsensitiveCompare($0.resolvingSymlinksInPath().standardizedFileURL.path)
+                        == .orderedSame
+                })
         else {
             errorText = "Choose a different filename to keep the original footage."
             return

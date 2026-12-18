@@ -387,10 +387,15 @@ private struct TimelineView: View {
 
 private struct Effects: View {
     @ObservedObject var model: PlayerModel
+    @FocusState private var focusedSlider: String?
     private var tint: Color { Style(model.skin).accent }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
+            VStack(alignment: .leading, spacing: 12) {
+                if let levels = model.recipe.audio, !model.project.audioTracks.isEmpty {
+                    audio(levels)
+                    Divider()
+                }
                 if model.hasCamera {
                     camera
                     Divider()
@@ -401,12 +406,32 @@ private struct Effects: View {
                     Label("Audio file", systemImage: "music.note").font(.headline)
                     Text("Use the trim handles to choose the part to export as M4A.").foregroundStyle(.secondary)
                 }
-            }.padding(17).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.horizontal, 17).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
         }.font(.system(size: 13)).scrollBounceBehavior(.basedOnSize)
     }
 
+    private func audio(_ levels: RecordedLevels) -> some View {
+        VStack(spacing: 9) {
+            HStack {
+                Label("Audio mix", systemImage: "slider.horizontal.3").font(.headline)
+                Spacer()
+                Button("Reset") {
+                    var next = model.recipe
+                    next.audio = RecordedLevels()
+                    model.update(next, repaint: false)
+                }.controlSize(.small).disabled(levels == RecordedLevels())
+            }
+            adjustment(
+                "System audio", text: "\(Int((100*levels.system).rounded()))%",
+                value: model.recordedVolume(\.system), range: 0...1, step: 0.01)
+            adjustment(
+                "Microphone", text: "\(Int((100*levels.mic).rounded()))%",
+                value: model.recordedVolume(\.mic), range: 0...1, step: 0.01)
+        }.help("100% keeps the recorded level. Export a copy to apply this mix.")
+    }
+
     private var camera: some View {
-        VStack(spacing: 13) {
+        VStack(spacing: 10) {
             HStack {
                 Label("Webcam", systemImage: "video.fill").font(.headline)
                 Spacer()
@@ -442,18 +467,42 @@ private struct Effects: View {
     private func adjustment(
         _ title: String, text: String, value: Binding<Double>, range: ClosedRange<Double>, step: Double
     ) -> some View {
-        VStack(spacing: 3) {
+        VStack(spacing: 2) {
             HStack {
                 Text(title)
                 Spacer()
                 Text(text).foregroundStyle(tint).monospacedDigit()
             }
-            Slider(value: value, in: range, step: step).accessibilityLabel(title).controlSize(.small)
+            Slider(value: value, in: range, step: step)
+                .accessibilityLabel(title).accessibilityValue(text).controlSize(.small)
+                .focused($focusedSlider, equals: title)
+                .overlay {
+                    // Keep the native slider's gestures, keys and VoiceOver.
+                    // Use the same round handle and level fill as the recorder.
+                    GeometryReader { proxy in
+                        let fraction =
+                            (value.wrappedValue - range.lowerBound) / (range.upperBound - range.lowerBound)
+                        let x = 7 + max(0, proxy.size.width - 14) * fraction
+                        ZStack(alignment: .leading) {
+                            Rectangle().fill(Style(model.skin).surface)
+                            Capsule().fill(.white.opacity(0.16)).frame(height: 5)
+                            Capsule().fill(tint).frame(width: x, height: 5)
+                            Circle().fill(.white.gradient).frame(width: 14, height: 14)
+                                .shadow(color: .black.opacity(0.4), radius: 1.5, y: 1).offset(x: x - 7)
+                        }
+                    }
+                    .overlay {
+                        if focusedSlider == title {
+                            RoundedRectangle(cornerRadius: 5).stroke(tint, lineWidth: 2).padding(-2)
+                        }
+                    }
+                    .accessibilityHidden(true).allowsHitTesting(false)
+                }
         }
     }
 
     private var zoom: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Label("Click zoom", systemImage: "plus.magnifyingglass").font(.headline)
                 Spacer()
@@ -498,7 +547,7 @@ private struct Effects: View {
                                     Text(stamp(point.time, precise: true)).monospacedDigit()
                                     Spacer()
                                     Text(point.manual ? "Manual" : "Click").foregroundStyle(.secondary)
-                                }.padding(.horizontal, 9).frame(height: 31)
+                                }.padding(.horizontal, 9).frame(height: 28)
                                     .background(
                                         model.selected == point.id
                                             ? tint.opacity(0.24) : Color.white.opacity(0.045),

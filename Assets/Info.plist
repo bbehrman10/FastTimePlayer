@@ -5,8 +5,8 @@
     <key>CFBundleName</key><string>FastTime</string>
     <key>CFBundleDisplayName</key><string>FastTime</string>
     <key>CFBundleIdentifier</key><string>local.fasttime.player</string>
-    <key>CFBundleShortVersionString</key><string>0.1.0</string>
-    <key>CFBundleVersion</key><string>1</string>
+    <key>CFBundleShortVersionString</key><string>0.2.0</string>
+    <key>CFBundleVersion</key><string>2</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleExecutable</key><string>FastTime</string>
     <key>CFBundleIconFile</key><string>FastTime</string>

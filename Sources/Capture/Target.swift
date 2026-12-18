@@ -12,6 +12,14 @@ struct CaptureTarget {
     var name: String
     var label: String
 
+    var isFastTimeWindow: Bool { mode == .window && appPID == getpid() }
+
+    // Selecting a single FastTime window is an explicit request to record
+    // that window. The display preference must never widen a window capture.
+    func includesFastTime(_ options: CaptureOptions) -> Bool {
+        mode == .window ? isFastTimeWindow : options.includeFastTime
+    }
+
     static func display(_ id: CGDirectDisplayID = CGMainDisplayID()) -> CaptureTarget {
         let screen = NSScreen.screens.first { $0.captureID == id }
         let number = NSScreen.screens.firstIndex { $0.captureID == id }.map { $0 + 1 } ?? 1
@@ -35,9 +43,16 @@ struct CaptureTarget {
             name: title == label ? label : "\(label) — \(title)", label: label)
     }
 
+    static func fastTimeWindow(id: CGWindowID, movie: String? = nil) -> CaptureTarget {
+        let label = movie == nil ? "Recorder" : "Player"
+        return CaptureTarget(
+            mode: .window, id: id, appPID: getpid(),
+            name: "FastTime " + label + (movie.map { " — " + $0 } ?? ""), label: label)
+    }
+
     var dictionary: [String: Any] { ["mode": mode.rawValue, "id": String(id), "title": name, "label": label] }
 
-    static func eligible(_ content: SCShareableContent) -> [SCWindow] {
+    static func otherWindows(_ content: SCShareableContent) -> [SCWindow] {
         content.windows.filter {
             guard let app = $0.owningApplication else { return false }
             return app.processID != getpid() && !$0.frame.isEmpty && $0.isOnScreen && $0.windowLayer == 0
@@ -64,7 +79,9 @@ struct CaptureTarget {
                 throw FastTimeError("That display is no longer connected. Pick another display.")
             }
             let mine = content.applications.filter { $0.processID == getpid() }
-            if mine.isEmpty {
+            if includesFastTime(options) {
+                filter = SCContentFilter(display: display, excludingWindows: [])
+            } else if mine.isEmpty {
                 let ownWindows = content.windows.filter { $0.owningApplication?.processID == getpid() }
                 filter = SCContentFilter(display: display, excludingWindows: ownWindows)
             } else {
@@ -97,7 +114,7 @@ struct CaptureTarget {
         config.backgroundColor = Self.background
         if let region { config.sourceRect = region }
         config.capturesAudio = inputs.system
-        config.excludesCurrentProcessAudio = true
+        config.excludesCurrentProcessAudio = !includesFastTime(options)
         config.channelCount = 2
         config.sampleRate = audioRate
         config.captureMicrophone = inputs.mic
@@ -133,7 +150,22 @@ struct CapturePlan {
             x: 0.5 + (point.x - rect.midX) * s / output.width, y: 0.5 + (point.y - rect.midY) * s / output.height)
     }
 
-    @MainActor func position(of event: NSEvent) -> CGPoint? {
+    /// AppKit sends our own clicks to a local monitor only. Use the actual
+    /// destination window so a player click can never land in a recorder take.
+    @MainActor func localPosition(of event: NSEvent) -> CGPoint? {
+        guard let window = event.window else { return nil }
+        let point = event.locationInWindow
+        if target.mode == .window {
+            guard target.isFastTimeWindow, window.windowNumber == Int(target.id) else { return nil }
+            let frame = CGRect(origin: .zero, size: window.frame.size)
+            return Self.normalized(CGPoint(x: point.x, y: frame.height - point.y), in: frame, output: size)
+        }
+        guard let main = NSScreen.screens.first else { return nil }
+        let screen = window.convertPoint(toScreen: point)
+        return Self.normalized(CGPoint(x: screen.x, y: main.frame.maxY - screen.y), in: bounds, output: size)
+    }
+
+    @MainActor func externalPosition(of event: NSEvent) -> CGPoint? {
         guard let point = event.cgEvent?.location else { return nil }
         var frame = bounds
         if target.mode == .window {

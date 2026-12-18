@@ -69,7 +69,7 @@ import SwiftUI
         let testing = CommandLine.arguments.contains("--smoke")
         let defaults = testing ? UserDefaults(suiteName: "local.fasttime.test.\(UUID().uuidString)")! : .standard
         recorder = Recorder(defaults: defaults)
-        recorder.allowCapture = !testing
+        recorder.access = testing ? .disabled : .normal
         recorder.library.open = { [weak self] url in self?.play(url) }
         recorder.changed = { [weak self] in self?.reflect() }
         menus()

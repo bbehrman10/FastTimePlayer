@@ -20,6 +20,9 @@ dialog::backdrop{background:#101115c7;backdrop-filter:blur(7px)}
 video{display:block;width:100%;max-height:78vh;background:black}
 dialog div{padding:15px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 dialog button{font-size:14px;padding:5px 14px;border-radius:8px;background:#ffffff20}
+dialog nav{display:flex;gap:6px}
+dialog [aria-pressed=true]{color:#211a11;background:#ffab6b}
+@media(max-width:480px){dialog div{padding:10px}dialog button{font-size:12px;padding:7px 8px}}
 main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,max(395px,calc((100dvh - 63px)/2)))}
 article{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden;gap:14px;isolation:isolate}
 article::before{content:"";position:absolute;inset:0;pointer-events:none;background:url(../UI/art/grain.svg);opacity:.065;mix-blend-mode:multiply;z-index:-1}
@@ -56,23 +59,32 @@ body.sheet article{gap:19px}
 <main></main>
 <dialog id="example">
 <video controls playsinline preload="none" src="Click-Zoom.mp4"></video>
-<div>Click zoom with a simulated webcam <button id="close">Close</button></div>
+<div>
+<nav aria-label="Demo version">
+<button id="shortCut" data-file="Click-Zoom.mp4" aria-pressed="true">Recorder · 12s</button>
+<button id="editCut" data-file="FastTime-with-Edit.mp4" aria-pressed="false">With editor · 18s</button>
+</nav>
+<button id="close">Close</button>
+</div>
 </dialog>
 <script>
 const sheet = new URLSearchParams(location.search).has('sheet');
 document.body.classList.toggle('sheet',sheet);
 const board=document.querySelector('main');
-const previews={Rewind:'',Pocket:'&live=83&mic&camera&zoom',Signal:'&live=256&mic&zoom',Lagoon:''};
+const previews={Rewind:'',Pocket:'&live=83&mic&camera&zoom&systemVolume=30',Signal:'&live=256&mic&zoom&systemVolume=75&micVolume=85',Lagoon:''};
 let single=false;
 const reset=document.getElementById('reset');
 const player=document.getElementById('example');
 const video=player.querySelector('video');
-function watch(){
+function watch(cut=document.getElementById('shortCut')){
+ for (const button of player.querySelectorAll('[data-file]')) button.setAttribute('aria-pressed',String(button===cut));
+ if(video.getAttribute('src')!==cut.dataset.file) video.src=cut.dataset.file;
  if(!player.open) player.showModal();
  video.currentTime=0;
  video.play().catch(()=>{});
 }
-document.getElementById('watch').onclick=watch;
+document.getElementById('watch').onclick=()=>watch();
+for(const button of player.querySelectorAll('[data-file]')) button.onclick=()=>watch(button);
 document.getElementById('close').onclick=()=>{video.pause();player.close();};
 player.addEventListener('cancel',()=>video.pause());
 player.addEventListener('close',()=>video.pause());

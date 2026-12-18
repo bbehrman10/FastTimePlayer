@@ -27,7 +27,10 @@ if [[ "${1:-}" == "--debug" ]]; then flags=(-Onone -g); fi
 swiftc -target "$arch-apple-macosx15.0" -module-cache-path .build/module-cache \
     -parse-as-library -j 4 "${flags[@]}" Sources/*.swift Sources/App/*.swift Sources/Capture/*.swift Sources/Editor/*.swift \
     -o .build/FastTime
-cp .build/FastTime "$app/Contents/MacOS/FastTime"
+# An older copy may still be finishing a take. Replace its executable by
+# renaming the new file so the loaded executable stays intact until quit.
+cp .build/FastTime "$app/Contents/MacOS/FastTime.new"
+mv -f "$app/Contents/MacOS/FastTime.new" "$app/Contents/MacOS/FastTime"
 codesign --force --timestamp=none --sign "${SIGN_IDENTITY:--}" "$app"
 codesign --verify --strict "$app"
 echo "Built $PWD/$app"

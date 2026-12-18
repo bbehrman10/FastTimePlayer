@@ -100,6 +100,7 @@ import UniformTypeIdentifiers
         let source = Bundle.main.resourceURL!.appendingPathComponent("Example", isDirectory: true)
         for (name, destination) in [
             ("Screen.mp4", files.movie), ("Webcam.mp4", files.camera), ("Edits.json", files.edits),
+            ("System.m4a", files.audio(.system)), ("Microphone.m4a", files.audio(.mic)),
         ] {
             try fm.copyItem(at: source.appendingPathComponent(name), to: destination)
         }

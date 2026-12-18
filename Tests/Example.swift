@@ -10,7 +10,7 @@ enum Example {
     static let cameraSize = CGSize(width: 1280, height: 720)
     static let duration = 12
     static let points: [(Double, CGPoint)] = [
-        (1.25, CGPoint(x: 214, y: 305)), (2.75, CGPoint(x: 440, y: 305)),
+        (1.25, CGPoint(x: 214, y: 298)), (2.75, CGPoint(x: 440, y: 298)),
         (5.65, CGPoint(x: 214, y: 383)), (7.2, CGPoint(x: 440, y: 383)),
     ]
     static let panel = CGRect(x: 570, y: 150, width: 780, height: 780)
@@ -27,6 +27,14 @@ enum Example {
         else {
             throw FastTimeError("Run node Scripts/check.mjs --frames to prepare the example.")
         }
+        let ctx = landscape()
+        ctx.setShadow(offset: CGSize(width: 0, height: -24), blur: 45, color: color(0.13, 0.05, 0.2, 0.39))
+        ctx.interpolationQuality = .high
+        ctx.draw(image, in: panel)
+        return ctx.makeImage()!
+    }
+
+    static func landscape() -> CGContext {
         let ctx = CGContext(
             data: nil, width: 1920, height: 1080, bitsPerComponent: 8, bytesPerRow: 0,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue)!
@@ -65,15 +73,12 @@ enum Example {
             ctx.setFillColor(color(1, 1, 1, 0.55))
             ctx.fillEllipse(in: CGRect(x: Double(x), y: Double(y), width: s, height: s))
         }
-        ctx.setShadow(offset: CGSize(width: 0, height: -24), blur: 45, color: color(0.13, 0.05, 0.2, 0.39))
-        ctx.interpolationQuality = .high
-        ctx.draw(image, in: panel)
-        return ctx.makeImage()!
+        return ctx
     }
 
     static func cursor(_ t: Double) -> CGPoint {
         var previous = CGPoint(x: 1510, y: 665)
-        for (time, position) in points + [(8.95, CGPoint(x: 594, y: 352))] {
+        for (time, position) in points + [(8.95, CGPoint(x: 902, y: 220))] {
             let target = screenPosition(position)
             if t < time {
                 let v = max(0, min(1, (t - time + 0.86) / 0.74))
@@ -94,19 +99,23 @@ enum Example {
             ctx.translateBy(x: mouse.x, y: 1080 - mouse.y)
             let elapsed = points.map { abs(t - $0.0) }.min() ?? 1
             let size = 1.25 - 0.25 * max(0, 1 - elapsed * 8)
-            ctx.scaleBy(x: size, y: -size)
-            ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 3, color: color(0, 0, 0, 0.4))
-            ctx.setFillColor(color(0.06, 0.06, 0.08))
-            ctx.setStrokeColor(color(1, 1, 1))
-            ctx.setLineWidth(1.8)
-            ctx.setLineJoin(.round)
-            ctx.move(to: .zero)
-            for (x, y) in [(2, 25), (8, 19), (12, 28), (17, 26), (13, 17), (22, 17)] {
-                ctx.addLine(to: CGPoint(x: x, y: y))
-            }
-            ctx.closePath()
-            ctx.drawPath(using: .fillStroke)
+            arrow(ctx, size: size)
         }
+    }
+
+    static func arrow(_ ctx: CGContext, size: Double) {
+        ctx.scaleBy(x: size, y: -size)
+        ctx.setShadow(offset: CGSize(width: 0, height: -2), blur: 3, color: color(0, 0, 0, 0.4))
+        ctx.setFillColor(color(0.06, 0.06, 0.08))
+        ctx.setStrokeColor(color(1, 1, 1))
+        ctx.setLineWidth(1.8)
+        ctx.setLineJoin(.round)
+        ctx.move(to: .zero)
+        for (x, y) in [(2, 25), (8, 19), (12, 28), (17, 26), (13, 17), (22, 17)] {
+            ctx.addLine(to: CGPoint(x: x, y: y))
+        }
+        ctx.closePath()
+        ctx.drawPath(using: .fillStroke)
     }
 
     static func camera(_ t: Double) throws -> CVPixelBuffer {
@@ -154,16 +163,21 @@ enum Example {
         }
     }
 
-    static func sound(_ t: Double) -> Float {
-        var v = 0.0
-        for (i, hit) in (points.map { $0.0 } + [9.2, 10.1, 11]).enumerated() {
-            let dt = t - hit
-            guard dt >= 0 && dt < 0.7 else { continue }
-            let hz = [523.25, 659.25, 659.25, 783.99, 880, 987.77, 1046.5][i]
-            let wave = 2 * Double.pi * dt * hz
-            v += min(1, dt * 400) * exp(-dt * 10) * (sin(wave) + 0.25 * sin(wave * 2.004))
+    static func chime(_ dt: Double, hz: Double) -> Float {
+        guard dt >= 0 && dt < 0.7 else { return 0 }
+        let phase = 2 * Double.pi * dt * hz
+        let envelope = min(1, dt * 400) * exp(-dt * 10) * min(1, (0.7 - dt) * 100)
+        return Float(0.105 * envelope * (sin(phase) + 0.25 * sin(phase * 2.004)))
+    }
+
+    // Alternate click sounds so the two sliders can be auditioned separately.
+    static let hits = points.map { $0.0 } + [9.2, 10.1, 11]
+    static let pitches = [523.25, 587.33, 659.25, 783.99, 880, 987.77, 1046.5]
+    static func sound(_ t: Double, lane: Lane) -> Float {
+        for (index, hit) in hits.enumerated() where (index.isMultiple(of: 2)) == (lane == .system) {
+            if t >= hit && t < hit + 0.7 { return chime(t - hit, hz: pitches[index]) }
         }
-        return Float(v * 0.105)
+        return 0
     }
 
     /// Compare effect costs with identical footage and export settings. Rotate
@@ -177,6 +191,11 @@ enum Example {
         for (name, url) in [("Screen.mp4", files.movie), ("Webcam.mp4", files.camera), ("Edits.json", files.edits)]
         {
             try fm.copyItem(at: source.appendingPathComponent(name), to: url)
+        }
+        // Hold the audio configuration constant for the visual effects benchmark.
+        if var edits = try EditRecipe.load(from: files) {
+            edits.audio = nil
+            try edits.save(to: files)
         }
         let project = try await MovieProject.open(files.movie)
         try expect(
@@ -226,9 +245,11 @@ enum Example {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let files = TakeFiles(movie: dir.appendingPathComponent("FastTime Demo.mp4"))
         let images = try (0...7).map(still)
+        var options = CaptureOptions()
+        options.keepSeparateAudio = true
         let writer = try TakeWriter(
-            files: files, size: screenSize, options: CaptureOptions(),
-            inputs: Inputs(system: true, mic: false, camera: true, clickZoom: true), offline: true)
+            files: files, size: screenSize, options: options,
+            inputs: Inputs(system: true, mic: true, camera: true, clickZoom: true), offline: true)
         var i = 0
         let start = hostTime()
         for n in 0..<(duration * 300) {
@@ -242,7 +263,11 @@ enum Example {
                 let frame = t >= 11 ? 7 : t >= 10.1 ? 6 : t >= 9.2 ? 5 : i
                 if n % 5 == 0 { try writer.image(screen(images[frame], t), host: t) }
                 if n % 10 == 0 { try writer.camera(camera(t), host: t) }
-                if n % 3 == 0 { try writer.audio(tone(.system, packet: n / 3, demo: true), lane: .system, host: t) }
+                if n % 3 == 0 {
+                    for lane in Lane.allCases {
+                        try writer.audio(tone(lane, packet: n / 3, demo: true), lane: lane, host: t)
+                    }
+                }
                 if n % 15 == 0 { _ = try writer.tick(host: t) }
             }
         }
@@ -250,6 +275,7 @@ enum Example {
         try expect(result.warnings.isEmpty, "Example capture: \(result.warnings)")
         print("Synthetic frame drawing + capture took \(hostTime()-start)s")
         let project = try await MovieProject.open(files.movie)
+        try expect(project.audioTracks.count == 2 && project.warning == nil, "Editable demo audio")
         let session = try project.exporter(for: project.initial)
         let output = dir.appendingPathComponent("Demo.mp4")
         let exportStart = hostTime()

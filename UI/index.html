@@ -41,14 +41,26 @@
     <button id="area" aria-pressed="false"><i data-icon="area"></i><span>Area</span></button>
   </section>
   <section id="audio" aria-label="Audio, webcam, and effects">
-    <button id="system" role="switch" aria-checked="true" aria-label="System audio">
-      <span class="label"><i data-icon="speaker"></i><span id="systemLabel">System audio</span><i class="switch"></i></span>
-      <span class="level" aria-hidden="true"></span>
-    </button>
-    <button id="mic" role="switch" aria-checked="false" aria-label="Microphone">
-      <span class="label"><i data-icon="mic"></i>Microphone<i class="switch"></i></span>
-      <span class="level" aria-hidden="true"></span>
-    </button>
+    <div class="channel">
+      <button id="system" role="switch" aria-checked="true" aria-label="System audio">
+        <span class="label"><i data-icon="speaker"></i><span id="systemLabel">System audio</span><i class="switch"></i></span>
+        <span class="level" aria-hidden="true"></span>
+      </button>
+      <div class="volume">
+        <input id="systemVolume" type="range" min="0" max="100" value="100" aria-label="System audio recording volume">
+        <output id="systemPercent" for="systemVolume">100%</output>
+      </div>
+    </div>
+    <div class="channel">
+      <button id="mic" role="switch" aria-checked="false" aria-label="Microphone">
+        <span class="label"><i data-icon="mic"></i>Microphone<i class="switch"></i></span>
+        <span class="level" aria-hidden="true"></span>
+      </button>
+      <div class="volume">
+        <input id="micVolume" type="range" min="0" max="100" value="100" aria-label="Microphone recording volume">
+        <output id="micPercent" for="micVolume">100%</output>
+      </div>
+    </div>
     <button id="camera" role="switch" aria-checked="false" aria-label="Webcam" title="Save a separate camera track and add a bubble in the player">
       <span class="label"><i data-icon="camera"></i>Webcam<i class="switch"></i></span>
     </button>

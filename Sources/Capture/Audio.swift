@@ -59,6 +59,37 @@ struct AudioLevel {
     var dictionary: [String: Any] { ["system": system, "mic": mic, "wave": wave] }
 }
 
+/// Smooth live fader changes over five milliseconds at the mix sample rate.
+/// Both stereo channels use the same gain for each frame.
+private struct VolumeRamp {
+    private var current: Float
+    private var target: Float
+    private var remaining = 0
+
+    init(_ percent: Int) {
+        current = Float(min(100, max(0, percent))) / 100
+        target = current
+    }
+
+    mutating func set(_ percent: Int) {
+        target = Float(min(100, max(0, percent))) / 100
+        remaining = audioRate / 200
+    }
+
+    mutating func silence() {
+        current = 0
+        remaining = audioRate / 200
+    }
+
+    mutating func next() -> Float {
+        if remaining > 0 {
+            current += (target - current) / Float(remaining)
+            remaining -= 1
+        }
+        return current
+    }
+}
+
 /// Render both inputs into one timestamped stereo AAC track. A bounded lookahead
 /// absorbs independent callback timing, and unfilled frames naturally give silence.
 final class AudioMixer {
@@ -67,12 +98,15 @@ final class AudioMixer {
     private var samples = [Float](repeating: 0, count: capacity * 2)
     private var nextFrame: [Lane: Int] = [:]
     private var peaks: [Lane: Float] = [:]
+    private var volumes: [Lane: VolumeRamp]
     private var level = AudioLevel()
     private(set) var cursor = 0
     private(set) var received = Set<Lane>()
     private let description: CMAudioFormatDescription
+    let separate: SeparateAudio?
 
-    init() throws {
+    init(systemVolume: Int = 100, micVolume: Int = 100, separateFiles: TakeFiles? = nil) throws {
+        volumes = [.system: VolumeRamp(systemVolume), .mic: VolumeRamp(micVolume)]
         var format = AudioStreamBasicDescription(
             mSampleRate: Double(audioRate), mFormatID: kAudioFormatLinearPCM,
             mFormatFlags: kAudioFormatFlagsNativeFloatPacked, mBytesPerPacket: 8,
@@ -85,6 +119,11 @@ final class AudioMixer {
             extensions: nil, formatDescriptionOut: &desc)
         guard result == noErr, let desc else { throw FastTimeError("Can’t prepare stereo audio.") }
         description = desc
+        separate = try separateFiles.map { try SeparateAudio(files: $0) }
+    }
+
+    func setVolume(_ percent: Int, for lane: Lane) {
+        volumes[lane]?.set(percent)
     }
 
     func push(_ pcm: AVAudioPCMBuffer, lane: Lane, at time: Double, muted: Bool) throws {
@@ -95,21 +134,33 @@ final class AudioMixer {
         if let next = nextFrame[lane], abs(next - start) <= 32 { start = next }
         let count = Int(pcm.frameLength)
         nextFrame[lane] = start + count
-        guard !muted, start + count > cursor else { return }
+        // Muting drops the whole packet immediately. Only fade back in.
+        if muted {
+            volumes[lane]?.silence()
+            return
+        }
+        guard start + count > cursor, var volume = volumes[lane] else { return }
         guard start + count <= cursor + Self.capacity else {
             throw FastTimeError("Audio encoding fell too far behind. Try a lower frame rate or resolution.")
         }
         var peak = peaks[lane] ?? 0
         let left = channels[0]
         let right = channels[1]
+        let isolated = separate?[lane]
         for i in max(0, cursor - start)..<count {
             let pos = ((start + i) % Self.capacity) * 2
-            let l = left[i].isFinite ? left[i] : 0
-            let r = right[i].isFinite ? right[i] : 0
+            let gain = volume.next()
+            let l = left[i].isFinite ? left[i] * gain : 0
+            let r = right[i].isFinite ? right[i] * gain : 0
             peak = max(peak, abs(l), abs(r))
             samples[pos] += l
             samples[pos + 1] += r
+            if let isolated {
+                isolated.samples[pos] += l
+                isolated.samples[pos + 1] += r
+            }
         }
+        volumes[lane] = volume
         peaks[lane] = peak
     }
 
@@ -157,6 +208,7 @@ final class AudioMixer {
             presentationTimeStamp: CMTime(value: CMTimeValue(cursor), timescale: CMTimeScale(audioRate)),
             packetDescriptions: nil, sampleBufferOut: &buffer)
         guard status == noErr, let buffer else { throw FastTimeError("Couldn’t encode an audio packet.") }
+        separate?.drain(start: cursor, count: count)
         cursor += count
         return buffer
     }

@@ -11,9 +11,10 @@ const state = {
   skin: 'rewind', phase: 'idle', elapsed: 0, remaining: 0, compact: false, camera:false, clickZoom:false, cameras:[],
   source: {mode:'display', id:'main', title:'Main display'},
   system:true, mic:false, armed:{system:true, mic:false},
-  displays:[], devices:[], recordings:[], folder:'FastTime',
+  displays:[], devices:[], recordings:[], folder:'FastTime', offerOtherWindows:false, webcamPreview:false,
   config:{resolution:'1080p',fps:60,codec:'H.264',countdown:3,showsCursor:true,
-          clicks:false,micDevice:'',cameraDevice:'',openAfter:true}
+          clicks:false,micDevice:'',cameraDevice:'',openAfter:true,includeFastTime:false,
+          systemVolume:100,micVolume:100,keepSeparateAudio:false}
 };
 const active = () => ['recording','paused'].includes(state.phase);
 const idle = () => state.phase==='idle';
@@ -47,12 +48,35 @@ function showTime() {
 function showLevels(levels) {
   lastLevels=levels;
   ['mic','system'].forEach(key=>{
-    const count=state[key]?Math.round(levels[key]*24):0;
+    const count=state[key] && state.config[key+'Volume']>0?Math.round(levels[key]*24):0;
     $(key).querySelectorAll('.level i').forEach((node,i)=>node.classList.toggle('lit',i<count));
   });
   const peak = Math.max(levels.system,levels.mic);
   Array.from($('miniMeter').children).forEach((node,i)=>node.classList.toggle('lit',i<Math.round(peak*10)));
   if(state.skin==='signal') scope(document.querySelector('.scope'),levels.wave);
+}
+
+function showVolume(key) {
+  const slider=$(key+'Volume');
+  const percent=state.config[key+'Volume'];
+  slider.value=percent;
+  slider.style.setProperty('--volume',percent+'%');
+  slider.setAttribute('aria-valuetext',percent+'%');
+  $(key+'Percent').textContent=percent+'%';
+}
+for(const key of ['system','mic']) {
+  const slider=$(key+'Volume');
+  slider.oninput=()=>{
+    const percent=slider.valueAsNumber;
+    state.config[key+'Volume']=percent;
+    showVolume(key);
+    send('volume',{key,percent});
+  };
+  slider.ondblclick=()=>{
+    if(slider.disabled) return;
+    slider.value=100;
+    slider.oninput();
+  };
 }
 
 function render() {
@@ -63,7 +87,10 @@ function render() {
     if(demo && parent!==window) parent.postMessage({skin:state.skin},'*');
   }
   deck.dataset.phase=state.phase;
-  $('illustration').hidden=Boolean(!demo && state.camera && state.phase==='recording');
+  $('illustration').hidden=Boolean(!demo && state.webcamPreview && state.phase==='recording');
+  $('camera').title=(!demo && state.camera && !state.webcamPreview)?
+    'Webcam saves separately. Its live preview is hidden while recording the FastTime controls.':
+    'Save a separate camera track and add a bubble in the player';
   deck.classList.toggle('compact',state.compact);
   $('zoom').ariaPressed=String(state.compact);
   const {phase,source,config}=state;
@@ -82,6 +109,7 @@ function render() {
     const caption=({display:'Display',window:'Window',area:'Area'})[mode];
     $(mode).querySelector('span').textContent=selected && source.label?source.label:caption;
     $(mode).title=selected?source.title:'Choose '+caption.toLowerCase();
+    if(selected && mode!=='window') $(mode).title+=config.includeFastTime?' · Includes FastTime':' · Hides FastTime';
   }
   $('systemLabel').textContent=source.mode==='window'?'App audio':'System audio';
   for (const key of ['system','mic']) {
@@ -90,6 +118,12 @@ function render() {
     $(key).setAttribute('aria-checked',state[key]);
     $(key).setAttribute('aria-label',label);
     $(key).disabled=!idle() && (!active()||!armed);
+    const slider=$(key+'Volume');
+    slider.disabled=$(key).disabled;
+    slider.setAttribute('aria-label',label+' recording volume');
+    slider.title=slider.disabled?'Enable '+label.toLowerCase()+' before recording':
+      'Recording volume · Double-click to reset to 100%';
+    showVolume(key);
     const detail=key==='mic'?'Voice from the selected input':source.mode==='window'?
         'Sound from all windows of this app':'Sound playing on this Mac';
     $(key).title=!idle()&&!armed?'Enable '+label.toLowerCase()+' before recording':detail;
@@ -153,12 +187,22 @@ function item(key,id,graphic,title,detail,selected) {
     <span><strong>${escapeHTML(title)}</strong>${detail?'<small>'+escapeHTML(detail)+'</small>':''}</span>
     ${selected?'<i class="check">'+icon('check')+'</i>':''}</button>`;
 }
+function checkbox(label,key) {
+  return `<label class="row">${label}<input type="checkbox" data-setting="${key}" ${state.config[key]?'checked':''}></label>`;
+}
 function sourceList(mode,items) {
   const title=mode==='display'?'Choose a display':'Choose a window';
-  const hint=mode==='display'?'FastTime stays out of the recording.':'App audio includes other windows of the same app.';
   const rows=items.map(target=>item(mode,target.id,icon(mode),target.name,target.detail,
     mode===state.source.mode && (String(target.id)===String(state.source.id)))).join('');
-  dialog(mode,title,'<p>'+hint+'</p>'+(rows||'<p>No windows available. Make sure the window is on screen and try again.</p>'));
+  if(mode==='display') {
+    dialog(mode,title,rows+'<hr>'+checkbox('Include FastTime','includeFastTime')+
+      '<p>Show FastTime windows in Display and Area recordings. With System audio on, you’ll also hear FastTime playback.</p>');
+  } else {
+    const otherApps=state.offerOtherWindows?
+      item('action','otherWindows',icon('window'),'Choose other apps…','Requires screen recording access',false):'';
+    dialog(mode,title,'<p>App audio includes all windows of the selected app.</p>'+
+      (rows||'<p>No windows available. Make sure the window is on screen and try again.</p>')+otherApps);
+  }
 }
 function recordings() {
   const files=state.recordings.map(file=>
@@ -169,7 +213,7 @@ function recordings() {
   dialog('recordings','Recordings',
     '<button class="item" data-action="openFile">'+icon('open')+'<span>Open a media file…</span><small>⌘O</small></button>'+
     item('action','folder',icon('folder'),'Show recording folder',state.folder,false)+
-    item("action","example",icon("play"),"Try the demo","Edit a 12-second take with a webcam and zooms",false)+
+    item("action","example",icon("play"),"Try the demo","Mix audio, move the webcam and edit click zooms",false)+
     '<hr>'+(files||'<p>Your recordings will appear here.</p>'));
 }
 function settings() {
@@ -179,7 +223,6 @@ function settings() {
       const [value,text]=Array.isArray(o)?o:[o,o];
       return '<option value="'+escapeHTML(value)+'" '+(c[key]===value?'selected':'')+'>'+escapeHTML(text)+'</option>';
     }).join('')}</select></label>`;
-  const checkbox=(label,key)=>`<label class="row">${label}<input type="checkbox" data-setting="${key}" ${c[key]?'checked':''}></label>`;
   const micOptions=[['','System default'],...state.devices.map(d=>[d.id,d.name])];
   dialog('settings','Recording settings',
     select('Maximum resolution','resolution',['720p','1080p','1440p','4K','Native'])+
@@ -188,12 +231,16 @@ function settings() {
     select('Countdown','countdown',[[0,'Off'],[3,'3 seconds'],[5,'5 seconds'],[10,'10 seconds']])+
     select('Microphone','micDevice',micOptions)+
     select('Webcam','cameraDevice',[['','System default'],...state.cameras.map(d=>[d.id,d.name])])+
-    checkbox('Show cursor','showsCursor')+checkbox('Highlight clicks','clicks')+
+    checkbox('Keep separate audio for editing','keepSeparateAudio')+
+    checkbox('Include FastTime in Display & Area','includeFastTime')+
+    '<div class="cursorOptions">'+checkbox('Show cursor','showsCursor')+checkbox('Highlight clicks','clicks')+'</div>'+
     checkbox('Open player after saving','openAfter')+
     '<div class="row"><span>Save to</span><button class="option" data-action="chooseFolder" title="'+escapeHTML(state.folder)+'">'+
       escapeHTML(state.folder.split('/').filter(Boolean).pop()||'/')+'…</button></div>');
   const clicks=panel.querySelector('[data-setting=clicks]');
   clicks.disabled=!c.showsCursor;
+  panel.querySelector('[data-setting=keepSeparateAudio]').parentElement.title=
+    'When both inputs are on, save separate system and microphone files alongside the mixed MP4.';
 }
 function openPanel(kind) {
   if(state.compact) send('compact',{value:false});
@@ -265,17 +312,19 @@ document.addEventListener('keydown',e=>{
 
 // The browser preview is local and never requests media permissions.
 const exampleWindows = [
+  {id:'recorder',name:'FastTime Recorder',label:'Recorder',detail:'This window'},
+  {id:'player',name:'FastTime Player',label:'Player',detail:'FastTime Demo.mp4'},
   {id:'11',name:'Safari',detail:'Weekend plans'},
   {id:'12',name:'Keynote',detail:'Product walkthrough'},
   {id:'13',name:'Music',detail:'Now playing'}
 ];
 function sampleLevels(t) {
-  const system=state.system ? .64+.14*Math.cos(t*3)+.10*Math.sin(t*7):0;
-  const mic=state.mic ? .38+.14*Math.sin(t*4):0;
+  const system=state.system ? (.64+.14*Math.cos(t*3)+.10*Math.sin(t*7))*state.config.systemVolume/100:0;
+  const mic=state.mic ? (.38+.14*Math.sin(t*4))*state.config.micVolume/100:0;
   const wave=Array.from({length:400},(_,i)=>{
     const x=i/400;
     const envelope=.03+.95*Math.exp(-160*(x-.27)**2)+.64*Math.exp(-85*(x-.65)**2)+.27*Math.exp(-300*(x-.92)**2);
-    return (system||mic)?envelope*(.6*Math.sin(i*.48+t*8)+.26*Math.cos(i*2.7+t)+.33*Math.sin(i*1.3+t*11)):0;
+    return Math.min(1,system+mic)*envelope*(.6*Math.sin(i*.48+t*8)+.26*Math.cos(i*2.7+t)+.33*Math.sin(i*1.3+t*11));
   });
   return {system,mic,wave};
 }
@@ -296,12 +345,16 @@ function simulate(action, args) {
         displays:[{id:'main',name:'Built-in display',detail:'3024 × 1964'},{id:'ext',name:'Studio Display',detail:'5120 × 2880'}],
         devices:[{id:'builtIn',name:'MacBook Pro Microphone'}]});
       if(params.has('live')) {
+        for(const key of ['systemVolume','micVolume']) {
+          const value=Number(params.get(key));
+          if(params.has(key) && Number.isInteger(value) && value>=0 && value<=100) state.config[key]=value;
+        }
         state.elapsed=Number(params.get('live'))||83;
         fakeRun();
       } else if(held && skin==='signal') showLevels(sampleLevels(0));
       break;
     }
-    case 'drag':break;
+    case 'drag':case 'volume':break;
     case 'example':
       if(parent!==window) parent.postMessage({example:true},'*');
       else window.open('../Mockups/Click-Zoom.mp4','_blank','noopener');
@@ -312,7 +365,7 @@ function simulate(action, args) {
     case 'windows':sourceList('window',exampleWindows);break;
     case 'source': {
       const target=(args.mode==='display'?state.displays:exampleWindows).find(entry=>entry.id===args.id);
-      receive({source:{...args,title:target.name,label:args.mode==='window'?target.name:args.id==='main'?'Display':'Display 2'}});
+      receive({source:{...args,title:target.name,label:args.mode==='window'?(target.label||target.name):args.id==='main'?'Display':'Display 2'}});
       break;
     }
     case 'area':receive({source:{mode:'area',title:'1280 × 720 preview',label:'1280 × 720'},notice:'The Mac app lets you drag to select any area.'});break;

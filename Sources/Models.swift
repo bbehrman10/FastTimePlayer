@@ -25,11 +25,16 @@ struct CaptureOptions: Codable, Equatable {
     var micDevice = ""
     var cameraDevice = ""
     var openAfter = true
+    var includeFastTime = false
+    var systemVolume = 100
+    var micVolume = 100
+    var keepSeparateAudio = false
 
     var isValid: Bool {
         ["720p", "1080p", "1440p", "4K", "Native"].contains(resolution)
             && [24, 30, 60].contains(fps) && ["H.264", "HEVC"].contains(codec)
             && [0, 3, 5, 10].contains(countdown)
+            && (0...100).contains(systemVolume) && (0...100).contains(micVolume)
     }
 
     // A native recording is still bounded by practical encoder limits.
@@ -51,6 +56,27 @@ struct CaptureOptions: Codable, Equatable {
     }
 }
 
+extension CaptureOptions {
+    // Older installations saved a complete set of settings without the
+    // FastTime switch. Keep their resolution, devices, countdown, etc.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        resolution = try values.decode(String.self, forKey: .resolution)
+        fps = try values.decode(Int.self, forKey: .fps)
+        codec = try values.decode(String.self, forKey: .codec)
+        countdown = try values.decode(Int.self, forKey: .countdown)
+        showsCursor = try values.decode(Bool.self, forKey: .showsCursor)
+        clicks = try values.decode(Bool.self, forKey: .clicks)
+        micDevice = try values.decode(String.self, forKey: .micDevice)
+        cameraDevice = try values.decode(String.self, forKey: .cameraDevice)
+        openAfter = try values.decode(Bool.self, forKey: .openAfter)
+        includeFastTime = try values.decodeIfPresent(Bool.self, forKey: .includeFastTime) ?? false
+        systemVolume = try values.decodeIfPresent(Int.self, forKey: .systemVolume) ?? 100
+        micVolume = try values.decodeIfPresent(Int.self, forKey: .micVolume) ?? 100
+        keepSeparateAudio = try values.decodeIfPresent(Bool.self, forKey: .keepSeparateAudio) ?? false
+    }
+}
+
 struct Inputs: Equatable {
     var system = true
     var mic = false
@@ -69,6 +95,9 @@ struct TakeFiles {
     }
     var camera: URL { assets.appendingPathComponent("Webcam.mp4") }
     var edits: URL { assets.appendingPathComponent("Edits.json") }
+    func audio(_ lane: Lane) -> URL {
+        assets.appendingPathComponent(lane == .system ? "System.m4a" : "Microphone.m4a")
+    }
 
     func prepareExtras() throws {
         try FileManager.default.createDirectory(at: assets, withIntermediateDirectories: true)
@@ -113,7 +142,13 @@ struct ZoomPoint: Codable, Equatable, Identifiable {
     var valid: Bool { time.isFinite && time >= 0 && (0...1).contains(x) && (0...1).contains(y) }
 }
 
+struct RecordedLevels: Codable, Equatable {
+    var system = 1.0
+    var mic = 1.0
+}
+
 struct EditRecipe: Codable, Equatable {
+    var audio: RecordedLevels?
     var points: [ZoomPoint] = []
     var zoomEnabled = true
     var magnification = 1.65
@@ -145,6 +180,9 @@ struct EditRecipe: Codable, Equatable {
     }
 
     mutating func validate(duration: Double) {
+        if let levels = audio {
+            audio = RecordedLevels(system: min(1, max(0, levels.system)), mic: min(1, max(0, levels.mic)))
+        }
         points = points.filter { $0.valid && $0.time <= duration }.sorted { $0.time < $1.time }
         magnification = min(3, max(1.1, magnification))
         hold = min(4, max(0.4, hold))
