@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastTime · Skin previews</title>
+<style>
+@font-face{font-family:Inter;src:url(../UI/fonts/inter.woff2);font-weight:100 900}
+*{box-sizing:border-box}
+body{font:520 15px Inter,system-ui,sans-serif;background:#efeeec;color:#292927;margin:0}
+header,.name,header a{display:flex;align-items:center}
+header{min-height:63px;gap:16px;padding:12px 25px;background:#fbfbf9;justify-content:space-between}
+h1{margin:0;font-size:19px;letter-spacing:-.6px}
+header p{font-size:14px;margin:0;color:#5b5c60}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:transparent}
+header button{padding:7px 15px;box-shadow:0 0 0 1px #17171a35;border-radius:20px}
+header button:hover,header button:focus-visible{background:#dfdfdf}
+nav{display:flex;align-items:center;gap:8px}
+dialog{color:white;border:none;width:min(94vw,1120px);padding:0;border-radius:15px;overflow:hidden;background:#1b1b1c}
+dialog::backdrop{background:#101115c7;backdrop-filter:blur(7px)}
+video{display:block;width:100%;max-height:78vh;background:black}
+dialog div{padding:15px 18px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+dialog button{font-size:14px;padding:5px 14px;border-radius:8px;background:#ffffff20}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,max(395px,calc((100dvh - 63px)/2)))}
+article{position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;overflow:hidden;gap:14px;isolation:isolate}
+article::before{content:"";position:absolute;inset:0;pointer-events:none;background:url(../UI/art/grain.svg);opacity:.065;mix-blend-mode:multiply;z-index:-1}
+#rewind{background:linear-gradient(148deg,#f0ebe2,#d8d0c2);--cast:54,41,25}
+#pocket{background:linear-gradient(148deg,#eee5ff,#cdb7ee);--cast:49,24,103}
+#signal{background:linear-gradient(148deg,#595b5d,#35373a);color:#f5f5f5;--cast:0,0,0}
+#lagoon{background:linear-gradient(148deg,#ddf6ff,#9ccbef);--cast:2,60,113}
+.stage{position:relative;width:var(--size);height:var(--size);flex-shrink:0;display:flex;align-items:center;justify-content:center}
+iframe{border:none;flex-shrink:0;transform:scale(var(--scale));filter:drop-shadow(0px 17px 15px rgba(var(--cast),.22)) drop-shadow(0px 4px 3px rgba(var(--cast),.23))}
+.name{gap:12px;font-size:19px;letter-spacing:-.5px;font-weight:740;padding:0;height:28px}
+.name span{font:600 12px Menlo,monospace;opacity:.66;letter-spacing:.04em}
+.name svg{width:15px;opacity:.6}
+.name:hover svg{opacity:1;transform:scale(1.1)}
+[hidden]{display:none!important}
+body.single main{grid-template-columns:1fr;grid-template-rows:max(600px,calc(100dvh - 63px))}
+body.single article{gap:26px}
+@media(max-width:740px){
+  header{padding:14px;gap:10px;flex-wrap:wrap}
+  header p{order:3;flex-basis:100%}
+  main{grid-template-columns:1fr;grid-template-rows:repeat(4,min(600px,108vw))}
+}
+body.sheet header,.sheet .name svg{display:none}
+body.sheet main{grid-template-rows:repeat(2,606px)}
+body.sheet .name{font-size:21px;gap:11px}
+body.sheet article{gap:19px}
+</style>
+</head>
+<body>
+<header>
+<h1>FastTime &nbsp;·&nbsp; Skin previews</h1>
+<p>Try the controls. Recording is simulated and uses no devices.</p>
+<nav><button id="watch">Watch demo</button><button id="reset">Reset</button></nav>
+</header>
+<main></main>
+<dialog id="example">
+<video controls playsinline preload="none" src="Click-Zoom.mp4"></video>
+<div>Click zoom with a simulated webcam <button id="close">Close</button></div>
+</dialog>
+<script>
+const sheet = new URLSearchParams(location.search).has('sheet');
+document.body.classList.toggle('sheet',sheet);
+const board=document.querySelector('main');
+const previews={Rewind:'',Pocket:'&live=83&mic&camera&zoom',Signal:'&live=256&mic&zoom',Lagoon:''};
+let single=false;
+const reset=document.getElementById('reset');
+const player=document.getElementById('example');
+const video=player.querySelector('video');
+function watch(){
+ if(!player.open) player.showModal();
+ video.currentTime=0;
+ video.play().catch(()=>{});
+}
+document.getElementById('watch').onclick=watch;
+document.getElementById('close').onclick=()=>{video.pause();player.close();};
+player.addEventListener('cancel',()=>video.pause());
+player.addEventListener('close',()=>video.pause());
+function fit(){
+ document.querySelectorAll('article').forEach(tile=>{
+  if(tile.hidden) return;
+  const size=Math.min(tile.clientWidth-42,tile.clientHeight-82,single?710:500);
+  tile.style.setProperty('--size',size+'px');
+  tile.style.setProperty('--scale',size/500);
+ });
+}
+function focusDeck(chosen) {
+ single=!!chosen;
+ document.body.classList.toggle('single',single);
+ document.querySelectorAll('article').forEach(tile=>{
+  tile.hidden=single&&tile!==chosen;
+  tile.querySelector('.name').title=single?'Compare all skins':'View one skin';
+ });
+ reset.textContent=single?'All skins':'Reset';
+ fit();
+}
+function populate(){
+ board.replaceChildren();
+ Object.entries(previews).forEach(([name,params],i)=>{
+  const skin=name.toLowerCase();
+  const tile=document.createElement('article');
+  tile.id=skin;
+  tile.innerHTML='<div class="stage"><iframe title="'+name+' preview" width="500" height="500"></iframe></div>'+
+   '<button class="name" title="View one skin"><span>0'+(i+1)+'</span><b>'+name+'</b>'+
+   '<svg viewBox="0 0 16 16"><path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></button>';
+  tile.querySelector('iframe').src='../UI/index.html?skin='+skin+params+(sheet?'&still':'');
+  tile.querySelector('.name').onclick=()=>focusDeck(single?null:tile);
+  board.append(tile);
+ });
+ fit();
+}
+window.addEventListener('message',e=>{
+ const tile=Array.from(document.querySelectorAll('article')).find(t=>t.querySelector('iframe').contentWindow===e.source);
+ if(!tile) return;
+ if(e.data?.example) {watch();return;}
+ if(!e.data?.skin) return;
+ const name=Object.keys(previews).find(name=>name.toLowerCase()===e.data.skin);
+ if(tile&&name) tile.querySelector('b').textContent=name;
+});
+reset.onclick=()=>single?focusDeck(null):populate();
+window.addEventListener('resize',fit);
+window.addEventListener('keydown',e=>{if(!player.open&&e.key==='Escape')focusDeck(null)});
+populate();
+</script>
+</body>
+</html>

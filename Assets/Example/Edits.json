@@ -1,0 +1,42 @@
+{
+  "cameraEnabled" : true,
+  "cameraPosition" : "Bottom right",
+  "cameraSize" : 0.255,
+  "fps" : 60,
+  "hold" : 1.1,
+  "magnification" : 1.65,
+  "mirrorCamera" : true,
+  "points" : [
+    {
+      "id" : "BF12B181-E8C0-400E-B28A-1C7F697C50C7",
+      "manual" : false,
+      "time" : 1.25,
+      "x" : 0.47075,
+      "y" : 0.5794444444444444
+    },
+    {
+      "id" : "08B6B838-095D-473B-A2EC-CE777AD683B8",
+      "manual" : false,
+      "time" : 2.75,
+      "x" : 0.654375,
+      "y" : 0.5794444444444444
+    },
+    {
+      "id" : "C4325A1D-A350-4319-91FC-6316ACB25B9E",
+      "manual" : false,
+      "time" : 5.65,
+      "x" : 0.47075,
+      "y" : 0.6921111111111111
+    },
+    {
+      "id" : "2EDFA14E-C89F-4AC1-8C6F-A6232C6A7225",
+      "manual" : false,
+      "time" : 7.2,
+      "x" : 0.654375,
+      "y" : 0.6921111111111111
+    }
+  ],
+  "showRing" : true,
+  "trimStart" : 0,
+  "zoomEnabled" : true
+}

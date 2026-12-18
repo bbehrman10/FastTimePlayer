@@ -1,0 +1,132 @@
+/* Rewind — warm injection-moulded shell and a smoked tape door. */
+#deck[data-skin=rewind]{
+  --ink:#2e2c29;--line:#0003;--glass:#191817;--screen:#ffbd6b;
+  --off:linear-gradient(#989289,#b7b1a5);--on:linear-gradient(#d63f13,#fc6429);
+  --led:#c4bfb6;--green:#42926e;--yellow:#eea020;--red:#ed4423;
+  --panel:#faf7f0;--panel-accent:#c43410;
+  background:linear-gradient(110deg,#f7f5ee,#e8e5da 80%,#e2dfd5);
+  border-radius:23px!important;
+  box-shadow:inset 0 0 0 1px #6d6b6399,inset 0 3px 1px #fff,inset 0 -2px 1px #888379,inset 0 -7px 2px #b9b4a7,inset 0 0 6px 3px #fff;
+}
+#deck::before{content:"";inset:0;position:absolute;pointer-events:none;background:url(art/grain.svg);opacity:.045;mix-blend-mode:multiply;z-index:4}
+main[data-skin=rewind] .brand{color:#262521;text-shadow:0 1px white}
+main[data-skin=rewind] .face,main[data-skin=signal] .face{background:linear-gradient(#0b0a09,#3c3936 65%,#4b4741);box-shadow:0 2px 1px #fffd,0 -1px 1px #0006,inset 0 1px 3px #000b,inset 0 -1px 1px #0005}
+main[data-skin=rewind] .glass{background:linear-gradient(105deg,#1c1b19,#201e1c 46%,#12110f 47%,#211e1b)}
+.tape{margin-left:13px;width:185px;filter:drop-shadow(0 3px 3px #000b)}
+.reel{transform-origin:center;transform-box:fill-box;animation:wind 2.4s linear infinite;animation-play-state:paused}
+[data-phase=recording] .reel{animation-play-state:running}
+@keyframes wind{to{transform:rotate(1turn)}}
+main[data-skin=rewind] #clock{filter:drop-shadow(0 0 4px #ff8e1366)}
+main[data-skin=rewind] .status i{box-shadow:0 0 6px currentColor}
+main[data-skin=rewind] #format{color:#d1c4ae}
+main[data-skin=rewind] #sources{background:linear-gradient(#d1cdc3,#e0dcd1);box-shadow:inset 0 1px 3px #0004,0 1px #fff}
+main[data-skin=rewind] #sources [aria-pressed=true]{background:linear-gradient(#fffef8,#efece2);box-shadow:0 2px 3px #0003,0 1px 1px #0004,inset 0 1px 1px #fff;color:#26241e}
+main[data-skin=rewind] #sources [aria-pressed=true] i:first-child{color:#db451d}
+main[data-skin=rewind] #audio{border:1px solid #b6b2a9;background:linear-gradient(175deg,#eae7de,#e1ddd1);box-shadow:inset 0 1px 3px #0001,0 1px #fff}
+main[data-skin=rewind] .key{background:linear-gradient(174deg,#fffef8,#eeebe2);box-shadow:inset 0 2px 0 #fff,inset 0 -1px #d9d5c7,0 3px 0 #aba697,0 4px 0 #777266,0 5px 4px #0004;text-shadow:0 1px 0 #fff}
+main[data-skin=rewind] #record{color:#fffdf5;background:linear-gradient(178deg,#ff6738,#ee451b);box-shadow:inset 0 2px 0 #ff956e,inset 0 -1px 0 #ea4413,0 3px 0 #b63710,0 4px 0 #873316,0 5px 4px #0004;text-shadow:0 1px 1px #91281188;border-color:#b93813}
+
+/* Pocket — violet handheld with a four-tone LCD. */
+#deck[data-skin=pocket]{
+  --ink:#312263;--line:#42347a66;--glass:#b5eeb9;--screen:#183c43;
+  --on:linear-gradient(#4e348a,#7554b3);--off:linear-gradient(#9880c8,#b9a5df);
+  --led:#a98bd3;--green:#6044a4;--yellow:#e54b86;--red:#94104e;
+  --panel:#f9f6ff;--panel-accent:#6630b2;
+  background:radial-gradient(ellipse at 40% -5%,#e0c9ff,transparent 60%),linear-gradient(120deg,#caa8f2,#b092e8 85%);
+  border-radius:31px 31px 54px 31px!important;
+  box-shadow:inset 0 0 0 1px #47307499,inset 0 3px 2px #f7eaff,inset 0 -2px 1px #503788,inset 0 -8px 2px #8261c7,inset 0 0 6px 4px #e9ceff;
+}
+main[data-skin=pocket] .brand span{font:400 21px Pixel,monospace;letter-spacing:-2px;transform:none;text-shadow:0 1px 1px #fbefff;-webkit-text-stroke:.5px}
+main[data-skin=pocket] .brand i{transform:none;background:#773bad;width:17px;height:15px;clip-path:polygon(0 13%,15% 13%,15% 0,40% 0,40% 13%,60% 13%,60% 0,85% 0,85% 13%,100% 13%,100% 55%,85% 55%,85% 70%,70% 70%,70% 85%,57% 85%,57% 100%,43% 100%,43% 85%,30% 85%,30% 70%,15% 70%,15% 55%,0 55%)}
+main[data-skin=pocket] .face{padding:9px;background:linear-gradient(130deg,#433171,#35245b 80%);border-radius:19px 19px 34px 19px;box-shadow:inset 0 0 0 2px #2b1951,inset 0 4px 1px #8c73ad,0 2px 1px #e7d8ff}
+main[data-skin=pocket] .glass{background:linear-gradient(160deg,#a1d995,#c8f7a8 60%,#9fd58f);border-radius:12px 12px 25px 12px}
+main[data-skin=pocket] .glass::after{background:repeating-linear-gradient(90deg,#2c654612 0 1px,transparent 1px 3px),repeating-linear-gradient(#2c654612 0 1px,transparent 1px 3px);box-shadow:inset 0 0 0 2px #181c46,inset 0 2px 8px 2px #0d233173}
+main[data-skin=pocket] .readout{font:14px/1 Pixel,monospace;filter:drop-shadow(0 2px 0 #2542322b);margin-right:17px}
+main[data-skin=pocket] .status{letter-spacing:-.03em}
+main[data-skin=pocket] #format{font-size:13px;letter-spacing:-.07em}
+main[data-skin=pocket] .status i,main[data-skin=pocket] #format i{border-radius:0}
+.pixels{position:absolute;width:100%;height:100%}
+.pixelCat{animation:bop 2s steps(2,end) infinite}
+[data-phase=recording] .pixelCat{animation-duration:.65s}
+.pixelStar{animation:sparkle 2.5s steps(2,end) infinite}
+@keyframes bop{50%{transform:translateY(-1px)}}
+@keyframes sparkle{50%{opacity:.3}}
+main[data-skin=pocket] #sources{background:#9372c5;box-shadow:inset 0 2px 3px #39237580,0 1px 0 #f6daff;border-radius:22px;color:#211146}
+main[data-skin=pocket] #sources button{border-radius:22px;font-weight:680}
+main[data-skin=pocket] #sources [aria-pressed=true]{background:linear-gradient(#fbf4ff,#e2ceff);box-shadow:0 2px 1px #433176,inset 0 2px 2px #fff}
+main[data-skin=pocket] #audio{border-radius:16px;background:#d8bbf888;box-shadow:0 1px #edd2ff,inset 0 0 0 1px #8563bd,inset 0 2px 3px #7655ae88}
+main[data-skin=pocket] #audio button{font-weight:690}
+main[data-skin=pocket] .level i{border-radius:0}
+main[data-skin=pocket] .switch{box-shadow:0 1px 0 #fae4ff,inset 0 2px 3px #4b367f}
+main[data-skin=pocket] [aria-checked=true] .switch::before{background:linear-gradient(#edffb8,#b7fca0)}
+main[data-skin=pocket] footer{padding:0 8px}
+main[data-skin=pocket] .key{border-radius:30px;border-color:#362361;background:linear-gradient(#6348a2,#43297f);color:#fff7ff;font-weight:730;box-shadow:0 4px 0 #281351,0 6px 5px #37226477,inset 0 2px 1px #9883cf,inset 0 -2px 1px #392169}
+main[data-skin=pocket] #record{background:linear-gradient(#ff6caa,#e82a74);border-color:#a51963;box-shadow:0 4px 0 #951557,0 6px 5px #46093188,inset 0 2px 1px #ffb4cf,inset 0 -2px 1px #cd1960;text-shadow:0 1px 2px #8b154c}
+
+/* Signal — dark anodised field recorder. */
+#deck[data-skin=signal]{
+  --ink:#f3f3ef;--line:#ffffff26;--glass:#0b100c;--screen:#d2ff5d;
+  --on:#c1f63b;--off:#151618;--led:#414243;--green:#b7ee48;--yellow:#f5c345;--red:#fc673b;
+  --panel:#27282a;--panel-text:#f3f3f1;--panel-muted:#b3b5b1;--panel-line:#fff2;--panel-hover:#fff1;--panel-accent:#4e7130;
+  font-family:Grotesk,system-ui,sans-serif;background:linear-gradient(125deg,#333436,#222325 55%,#212224);
+  border-radius:18px!important;
+  box-shadow:inset 0 0 0 1px #0b0c0c,inset 0 2px 0 #565758,inset 0 -6px 1px #111213,inset 0 0 8px #0005;
+}
+#deck[data-skin=signal]::before{mix-blend-mode:screen;opacity:.04}
+main[data-skin=signal] .brand span{font:700 18px Grotesk;letter-spacing:.075em;text-transform:uppercase;transform:none}
+main[data-skin=signal] .brand i{background:repeating-linear-gradient(90deg,#c4fc3e 0 4px,transparent 4px 7px);width:19px;height:14px}
+main[data-skin=signal] .lights button{box-shadow:none}
+main[data-skin=signal] .face{padding:5px;background:#0d0e0e;border-radius:10px;box-shadow:inset 0 0 0 1px #030404,0 1px #ffffff35,0 -1px #0008}
+main[data-skin=signal] .glass{border-radius:6px;background:radial-gradient(ellipse at 17% 49%,#192319,#0a0f0c 75%)}
+main[data-skin=signal] .glass::after{background:repeating-linear-gradient(#0001 0 1px,transparent 1px 3px),linear-gradient(115deg,#fff1,transparent 34%);border:1px solid #ffffff0b}
+main[data-skin=signal] .scope{width:191px;height:108px;margin-left:12px}
+main[data-skin=signal] .readout{margin-right:16px}
+main[data-skin=signal] #clock{font:510 51px/1 Grotesk;letter-spacing:-.033em;color:#deff95;text-shadow:0 0 12px #c2ff5844;font-variant-numeric:tabular-nums}
+main[data-skin=signal] #format{color:#9da98e}
+main[data-skin=signal] #sources{background:#121315;box-shadow:inset 0 1px 2px #000a,0 1px #ffffff38;border-radius:9px}
+main[data-skin=signal] #sources button{border-radius:6px;color:#bcbdbe}
+main[data-skin=signal] #sources [aria-pressed=true]{background:linear-gradient(#444649,#343639);box-shadow:inset 0 1px #ffffff29,0 1px 2px black;color:var(--screen)}
+main[data-skin=signal] #audio{background:#191a1c;border-radius:9px;box-shadow:0 1px #ffffff21,inset 0 1px 2px #0007}
+main[data-skin=signal] #audio::after{border-right:none}
+main[data-skin=signal] #audio::before{border-bottom:none}
+main[data-skin=signal] .level i{border-radius:1px;box-shadow:none}
+main[data-skin=signal] .level .lit{box-shadow:0 0 4px #c4ff3833}
+main[data-skin=signal] .switch{box-shadow:inset 0 1px 3px #0005,0 0 0 1px #000c,0 1px 1px #fff4}
+main[data-skin=signal] .switch::before{background:linear-gradient(#aaa,#777)}
+main[data-skin=signal] [aria-checked=true] .switch::before{background:linear-gradient(#333,#101010)}
+main[data-skin=signal] .key{border-radius:9px;box-shadow:0 0 0 1px #000,0 3px 0 #1b1c1e,0 4px 0 #030303,0 5px 4px #000a,inset 0 1px #ffffff18;background:linear-gradient(#444548,#38393c)}
+main[data-skin=signal] #record{color:#161914;background:linear-gradient(#dcff71,#baf437);box-shadow:0 0 0 1px #111,0 3px 0 #83b620,0 4px 0 #030303,0 5px 4px #000a,inset 0 1px 1px #fff9}
+main[data-skin=signal] dialog{color-scheme:dark}
+
+/* Lagoon — pinstripes and liquid glass. */
+#deck[data-skin=lagoon]{
+  --ink:#123762;--line:#5c81a581;--glass:#127abb;--screen:white;
+  --on:linear-gradient(#006eea,#3dbeff);--off:linear-gradient(#8ea8c1,#cfdeea);
+  --led:#b7cce1;--green:#009bf4;--yellow:#ffab13;--red:#ff6351;
+  --panel:#f4faff;--panel-accent:#0069b9;
+  font-family:"Lucida Grande","Helvetica Neue",system-ui,sans-serif;font-weight:600;
+  background:linear-gradient(120deg,#eff9ff88,#a9d3f033),repeating-linear-gradient(#f9fcff 0 2px,#e1eaf5 2px 4px);
+  box-shadow:inset 0 0 0 1px #486486ad,inset 0 3px 2px #fff,inset 0 -2px 2px #7f9bb2,inset 0 -6px 3px #b6cde1,inset 0 0 5px 2px #fff;
+}
+#deck[data-skin=lagoon]::before{display:none}
+main[data-skin=lagoon] .lights button{background-image:radial-gradient(ellipse at 50% 24%,white 0,#fff7 24%,transparent 30%),radial-gradient(ellipse at 50% 84%,#fffa,transparent 60%);box-shadow:inset 0 1px 3px #0006,0 1px 1px #fff}
+main[data-skin=lagoon] .brand{color:#215692;text-shadow:0 1px white}
+main[data-skin=lagoon] .brand span{font:normal 22px "Arial Rounded MT Bold",Inter,sans-serif;letter-spacing:-1px;transform:none}
+main[data-skin=lagoon] .brand i{height:18px;width:18px;border-radius:50%;background:radial-gradient(ellipse 55% 30% at 50% 25%,#fff 5%,#ffffff88 70%,transparent 80%),radial-gradient(ellipse at 50% 85%,#7ffff8,#0088ff 64%,#002b87);box-shadow:0 1px 1px #236298;transform:none}
+main[data-skin=lagoon] .face{padding:5px;border-radius:24px;background:linear-gradient(#748ea8,#ecfbff 24%,#acb9c9 83%,#fcffff);box-shadow:0 1px 2px #fff,0 -1px 1px #527ca0,inset 0 0 0 1px #55779266}
+main[data-skin=lagoon] .glass{border-radius:20px;background:linear-gradient(90deg,transparent 22%,#00398a15 35%,#00236470 73%,#03256066),url(art/lagoon.webp) center/100% 100% no-repeat}
+main[data-skin=lagoon] .glass::after{background:linear-gradient(176deg,#ffffff3b,transparent 23%);box-shadow:inset 0 2px 6px #061a5ba8,inset 0 -1px 4px #003978}
+.bubble{position:absolute;background:radial-gradient(ellipse at 37% 18%,white,transparent 24%);border-radius:50%;box-shadow:inset 0 -1px 1px #fff9,inset 0 1px 0 #fffd,0 1px 2px #2360a9;animation:rise 8s linear infinite;opacity:0}
+@keyframes rise{0%{transform:translateY(80px);opacity:0}30%{opacity:.8}99%{opacity:.4}100%{opacity:0;transform:translate(14px,-85px)}}
+main[data-skin=lagoon] .readout{text-shadow:0 1px 3px #003782;font-family:inherit;font-weight:700}
+main[data-skin=lagoon] #clock{font:560 49px/1 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;letter-spacing:-.055em;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #004983,0 0 8px #4fd2ff}
+main[data-skin=lagoon] #sources{background:linear-gradient(#bacfe1,#ecfaff);box-shadow:inset 0 1px 3px #1a497988,0 1px white;border-radius:30px}
+main[data-skin=lagoon] #sources button{border-radius:30px;text-shadow:0 1px #fff}
+main[data-skin=lagoon] #sources [aria-pressed=true],main[data-skin=lagoon] .key{border:1px solid #2766a5;color:white;text-shadow:0 -1px 1px #003f9b;background:linear-gradient(#fff9,#fff2 48%,transparent 49%),radial-gradient(ellipse at 50% 110%,#60e8ff,transparent 70%),linear-gradient(#2499ff,#0063d9 60%,#00abff);box-shadow:0 2px 3px #23649566,inset 0 1px #fffd,inset 0 -2px 2px #ccfbff99,inset 0 0 5px #00489399}
+main[data-skin=lagoon] #audio{box-shadow:0 1px #fff,inset 0 1px 4px #7193ad77;background:linear-gradient(#edf9ff99,#e6f8ff80);border:1px solid #7e9fbfa6;border-radius:20px}
+main[data-skin=lagoon] .level i{border-radius:3px}
+main[data-skin=lagoon] .switch::before{background:radial-gradient(circle at 43% 26%,white,#f4fcff 46%,#aec2d7);box-shadow:0 1px 2px #00255a99}
+main[data-skin=lagoon] .key{border-radius:30px}
+main[data-skin=lagoon] #secondary{background:linear-gradient(#fff,#ffffff70 48%,transparent 49%),linear-gradient(#a6c8ec,#bcd6ed 58%,#f4fdff);border-color:#82a1bd;color:#143e6a;text-shadow:0 1px white;box-shadow:0 2px 3px #42729b55,inset 0 1px #fff,inset 0 -2px 2px #fff,inset 0 0 4px #577ea588}
+main[data-skin=lagoon] #record{background:linear-gradient(#fff9,#fff2 48%,transparent 49%),radial-gradient(ellipse at 50% 110%,#ffb27d,transparent 70%),linear-gradient(#ff555a,#e50925 60%,#ff643e);border-color:#b52b39;text-shadow:0 -1px 1px #9f1717;box-shadow:0 2px 4px #72293866,inset 0 1px #fff9,inset 0 -2px 2px #ffdcc799,inset 0 0 5px #82001999}
+#deck .key:enabled:active{transform:translateY(3px);box-shadow:inset 0 2px 3px #0003}

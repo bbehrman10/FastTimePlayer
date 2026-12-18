@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'">
+  <title>FastTime</title>
+  <link rel="stylesheet" href="base.css">
+  <link rel="stylesheet" href="skins.css">
+</head>
+<body>
+<main id="deck" data-skin="rewind" data-phase="idle">
+  <header id="titlebar">
+    <div class="lights">
+      <button id="close" title="Close" aria-label="Close window">×</button>
+      <button id="minimize" title="Minimize" aria-label="Minimize window">−</button>
+      <button id="zoom" title="Toggle compact controls" aria-label="Toggle compact controls">+</button>
+    </div>
+    <div class="brand"><i></i><span>FastTime</span></div>
+    <div class="tools">
+      <button id="skin" data-icon="skins" aria-label="Change skin" title="Change skin"></button>
+      <button id="settings" data-icon="settings" aria-label="Recording settings" title="Recording settings  ⌘,"></button>
+    </div>
+  </header>
+
+  <div class="face">
+    <div class="glass">
+      <div id="illustration" aria-hidden="true"></div>
+      <div class="readout">
+        <div class="status"><div><i></i><span id="status">Ready</span></div><span id="miniMeter" aria-hidden="true"></span></div>
+        <div id="clock" role="timer" aria-label="00:00:00"></div>
+        <button id="format" aria-label="Change recording quality" title="Video quality, frame rate and format">
+          <span id="resolution">1080p</span><i></i><span id="fps">60 FPS</span><i></i><span>MP4</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  <section id="sources" aria-label="Screen capture source">
+    <button id="display" aria-pressed="true"><i data-icon="display"></i><span>Display</span><i data-icon="down"></i></button>
+    <button id="window" aria-pressed="false"><i data-icon="window"></i><span>Window</span><i data-icon="down"></i></button>
+    <button id="area" aria-pressed="false"><i data-icon="area"></i><span>Area</span></button>
+  </section>
+  <section id="audio" aria-label="Audio, webcam, and effects">
+    <button id="system" role="switch" aria-checked="true" aria-label="System audio">
+      <span class="label"><i data-icon="speaker"></i><span id="systemLabel">System audio</span><i class="switch"></i></span>
+      <span class="level" aria-hidden="true"></span>
+    </button>
+    <button id="mic" role="switch" aria-checked="false" aria-label="Microphone">
+      <span class="label"><i data-icon="mic"></i>Microphone<i class="switch"></i></span>
+      <span class="level" aria-hidden="true"></span>
+    </button>
+    <button id="camera" role="switch" aria-checked="false" aria-label="Webcam" title="Save a separate camera track and add a bubble in the player">
+      <span class="label"><i data-icon="camera"></i>Webcam<i class="switch"></i></span>
+    </button>
+    <button id="clickZoom" role="switch" aria-checked="false" aria-label="Click zoom" title="Save click positions for smooth, editable zooms in the player">
+      <span class="label"><i data-icon="focus"></i>Click zoom<i class="switch"></i></span>
+    </button>
+  </section>
+  <footer>
+    <button id="secondary" class="key"></button>
+    <button id="record" class="key"></button>
+  </footer>
+  <dialog id="panel" aria-labelledby="panelTitle">
+    <div class="panelHeader">
+      <h1 id="panelTitle"></h1>
+      <button id="dismiss" data-icon="close" aria-label="Close panel" title="Close  Esc"></button>
+    </div>
+    <div id="panelBody"></div>
+  </dialog>
+  <div id="toast" hidden role="status"></div>
+</main>
+<script src="art.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
